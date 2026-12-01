@@ -1,7 +1,7 @@
 // Tests des règles. `npm test` les exécute ; ils servent de garde‑fou pendant l'activité.
 
 import { describe, expect, it } from 'vitest'
-import { createState, freeCells, isFree, movePlayer, nextHead, opposite, spawnTarget, step } from './rules.ts'
+import { addBricksForFood, createState, freeCells, isFree, movePlayer, nextHead, opposite, spawnTarget, step } from './rules.ts'
 import { BASE_LENGTH, TARGET_COUNT, type GameState, type Level } from './types.ts'
 
 const level: Level = {
@@ -86,6 +86,46 @@ describe('spawnTarget', () => {
     const state = running()
     spawnTarget(state, () => 0.5)
     expect(state.targets).toHaveLength(0)
+  })
+})
+
+describe('addBricksForFood', () => {
+  it('adds bricks on the first, third, and other odd-numbered foods in bricks mode', () => {
+    const first = addBricksForFood(running(), 1, 0, 'bricks', () => 0)
+    expect(first.state.bricks).toHaveLength(1)
+    expect(first.foodsConsumed).toBe(1)
+
+    const second = addBricksForFood(first.state, 1, first.foodsConsumed, 'bricks', () => 0)
+    expect(second.state.bricks).toHaveLength(1)
+    expect(second.foodsConsumed).toBe(2)
+
+    const third = addBricksForFood(second.state, 1, second.foodsConsumed, 'bricks', () => 0)
+    expect(third.state.bricks).toHaveLength(2)
+    expect(third.foodsConsumed).toBe(3)
+    expect(isFree(third.state, third.state.bricks[0])).toBe(false)
+  })
+
+  it('does not add bricks in default mode', () => {
+    const result = addBricksForFood(running(), 4, 0, 'default', () => 0)
+    expect(result.state.bricks).toHaveLength(0)
+    expect(result.foodsConsumed).toBe(0)
+  })
+
+  it('skips brick placement when there is no free cell', () => {
+    const fullLevel: Level = {
+      name: 'full',
+      width: 1,
+      height: 1,
+      walls: [],
+      spawns: [{ x: 0, y: 0, direction: 'right' }],
+    }
+    const fullState: GameState = {
+      ...createState(fullLevel, [setups[0]]),
+      status: 'running',
+    }
+    const result = addBricksForFood(fullState, 1, 0, 'bricks', () => 0)
+    expect(result.state.bricks).toHaveLength(0)
+    expect(result.foodsConsumed).toBe(1)
   })
 })
 

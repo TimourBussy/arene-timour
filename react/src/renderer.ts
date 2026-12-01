@@ -44,7 +44,7 @@ export function createRenderer(
       context.stroke()
     }
 
-    level.walls.forEach((w) => rect(w, COLORS.wall, 0))
+    [...level.walls, ...state.bricks].forEach((w) => rect(w, COLORS.wall, 0))
 
     state.targets.forEach((t) => {
       context.fillStyle = getFoodColor()

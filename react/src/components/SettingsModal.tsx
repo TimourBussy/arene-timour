@@ -1,36 +1,64 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
-  faArrowLeft,
-  faDiceThree,
-  faPlay,
-  faTurnUp,
-} from "@fortawesome/free-solid-svg-icons";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+  FaArrowLeft,
+  FaDice,
+  FaPlay,
+  FaRotateLeft,
+  FaTrophy,
+} from "react-icons/fa6";
+import type { IconType } from "react-icons";
+import { GiBrickWall } from "react-icons/gi";
+import type { GameMode } from "../engine/types.ts";
 
 type Props = {
   readonly foodColor: string;
+  readonly mode: GameMode;
   readonly onFoodColorChange: (color: string) => void;
+  readonly onModeChange: (mode: GameMode) => void;
   readonly onResume: () => void;
+  readonly onNewGame: () => void;
 };
 
-const carouselItems = [
-  { icon: faPlay, mode: "Jouer" },
-  { icon: faDiceThree, mode: "Aléatoire" },
-  { icon: faTurnUp, mode: "Réinitialiser" },
+const modeCarouselItems: { icon: IconType; mode: GameMode }[] = [
+  { icon: FaTrophy, mode: "default" },
+  { icon: GiBrickWall, mode: "bricks" },
 ];
 
 export function SettingsModal({
   foodColor,
+  mode,
   onFoodColorChange,
+  onModeChange,
   onResume,
+  onNewGame,
 }: Props) {
   const carouselRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{
     readonly x: number;
     readonly scrollLeft: number;
   } | null>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const didDrag = useRef(false);
+  const selectedIndex = modeCarouselItems.findIndex((item) => item.mode === mode);
+  const [activeIndex, setActiveIndex] = useState(
+    selectedIndex >= 0 ? selectedIndex : 0,
+  );
   const [isDragging, setIsDragging] = useState(false);
+
+  useEffect(() => {
+    const carousel = carouselRef.current;
+    const item = carousel?.querySelectorAll<HTMLElement>(".mode-carousel-item")[
+      selectedIndex
+    ];
+    if (!carousel || !item) return;
+
+    const carouselCenter =
+      carousel.getBoundingClientRect().left + carousel.clientWidth / 2;
+    const itemCenter = item.getBoundingClientRect().left + item.offsetWidth / 2;
+    carousel.scrollTo({
+      left: carousel.scrollLeft + itemCenter - carouselCenter,
+    });
+    setActiveIndex(selectedIndex);
+  }, [selectedIndex]);
 
   const updateActiveIndex = () => {
     const carousel = carouselRef.current;
@@ -57,16 +85,22 @@ export function SettingsModal({
 
   const startDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
+    didDrag.current = false;
     dragStart.current = {
       x: event.clientX,
       scrollLeft: event.currentTarget.scrollLeft,
     };
     setIsDragging(true);
-    event.currentTarget.setPointerCapture(event.pointerId);
   };
 
   const drag = (event: PointerEvent<HTMLDivElement>) => {
     if (!dragStart.current) return;
+    if (Math.abs(dragStart.current.x - event.clientX) > 5) {
+      if (!didDrag.current) {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }
+      didDrag.current = true;
+    }
     event.currentTarget.scrollLeft =
       dragStart.current.scrollLeft + dragStart.current.x - event.clientX;
   };
@@ -77,6 +111,8 @@ export function SettingsModal({
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
+
+    if (!didDrag.current) return;
 
     const carousel = event.currentTarget;
     const center =
@@ -103,7 +139,33 @@ export function SettingsModal({
         left: carousel.scrollLeft + itemCenter - center,
         behavior: "smooth",
       });
+      setActiveIndex(closestIndex);
+      onModeChange(modeCarouselItems[closestIndex].mode);
     }
+    window.setTimeout(() => {
+      didDrag.current = false;
+    }, 0);
+  };
+
+  const centerItem = (index: number) => {
+    if (didDrag.current) {
+      didDrag.current = false;
+      return;
+    }
+
+    const carousel = carouselRef.current;
+    const item = carousel?.querySelectorAll<HTMLElement>(".mode-carousel-item")[index];
+    if (!carousel || !item) return;
+    setActiveIndex(index);
+    onModeChange(modeCarouselItems[index].mode);
+
+    const carouselCenter =
+      carousel.getBoundingClientRect().left + carousel.clientWidth / 2;
+    const itemCenter = item.getBoundingClientRect().left + item.offsetWidth / 2;
+    carousel.scrollTo({
+      left: carousel.scrollLeft + itemCenter - carouselCenter,
+      behavior: "smooth",
+    });
   };
 
   return (
@@ -120,7 +182,7 @@ export function SettingsModal({
           onClick={onResume}
           aria-label="Retour à la partie"
         >
-          <FontAwesomeIcon icon={faArrowLeft} />
+          <FaArrowLeft aria-hidden="true" />
         </button>
         <h2 id="pause-modal-title">Paramètres de la partie</h2>
         <label className="food-color-setting">
@@ -142,25 +204,32 @@ export function SettingsModal({
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
         >
-          {carouselItems.map((item, index) => (
+          {modeCarouselItems.map((item, index) => (
             <div
               className={`mode-carousel-item${index === activeIndex ? " is-active" : ""}`}
               role="listitem"
               key={item.mode}
             >
-              <FontAwesomeIcon icon={item.icon} aria-hidden="true" />
+              <button
+                type="button"
+                className="mode-carousel-trigger"
+                aria-label={item.mode}
+                aria-pressed={index === activeIndex}
+                onClick={() => centerItem(index)}
+              >
+                <item.icon aria-hidden="true" />
+              </button>
             </div>
           ))}
         </div>
-        <button type="button" className="primary" onClick={onResume}>
-          <FontAwesomeIcon icon={faPlay} /> Jouer
+        <button type="button" className="primary" onClick={onNewGame}>
+          <FaPlay aria-hidden="true" /> Jouer
         </button>
         <button type="button" className="primary">
-          <FontAwesomeIcon icon={faDiceThree} /> Aléatoire
+          <FaDice aria-hidden="true" /> Aléatoire
         </button>
         <button type="button" className="primary">
-          <FontAwesomeIcon icon={faTurnUp} transform="rotate--90" />{" "}
-          Réinitialiser
+          <FaRotateLeft aria-hidden="true" /> Réinitialiser
         </button>
       </section>
     </div>

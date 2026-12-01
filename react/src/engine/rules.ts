@@ -5,6 +5,7 @@ import {
   BASE_LENGTH,
   TARGET_COUNT,
   type Direction,
+  type GameMode,
   type GameState,
   type Inputs,
   type Level,
@@ -54,6 +55,7 @@ export function inside(level: Level, p: Point): boolean {
 export function isFree(state: GameState, p: Point): boolean {
   if (!inside(state.level, p)) return false
   if (state.level.walls.some((w) => samePoint(w, p))) return false
+  if (state.bricks.some((brick) => samePoint(brick, p))) return false
   return !state.players.some((player) => player.trail.some((t) => samePoint(t, p)))
 }
 
@@ -78,6 +80,35 @@ export function spawnTarget(state: GameState, random: () => number): GameState {
   if (cells.length === 0) return state
   const cell = cells[Math.floor(random() * cells.length)]
   return { ...state, targets: [...state.targets, cell] }
+}
+
+/** Ajoute un mur temporaire sur une case libre, ou laisse l'état inchangé si la grille est pleine. */
+export function spawnBrick(state: GameState, random: () => number): GameState {
+  const cells = freeCells(state)
+  if (cells.length === 0) return state
+  const cell = cells[Math.floor(random() * cells.length)]
+  return { ...state, bricks: [...state.bricks, cell] }
+}
+
+/** En mode briques, ajoute un mur à chaque nourriture impaire consommée. */
+export function addBricksForFood(
+  state: GameState,
+  foodCount: number,
+  foodsConsumed: number,
+  mode: GameMode,
+  random: () => number,
+): { readonly state: GameState; readonly foodsConsumed: number } {
+  if (mode === 'default') return { state, foodsConsumed }
+
+  let next = state
+  let totalFoods = foodsConsumed
+  for (let i = 0; i < foodCount; i++) {
+    totalFoods++
+    if (totalFoods % 2 === 1) {
+      next = spawnBrick(next, random)
+    }
+  }
+  return { state: next, foodsConsumed: totalFoods }
 }
 
 /**
@@ -122,7 +153,7 @@ export function createState(level: Level, setups: readonly PlayerSetup[]): GameS
       score: 0,
     }
   })
-  return { level, players, targets: [], tick: 0, status: 'idle' }
+  return { level, players, targets: [], bricks: [], tick: 0, status: 'idle' }
 }
 
 /** Un tick complet : tous les joueurs avancent, les cibles mangées sont remplacées. */

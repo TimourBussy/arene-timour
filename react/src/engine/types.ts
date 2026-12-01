@@ -32,11 +32,14 @@ export type Player = PlayerSetup & {
 
 export type Status = 'idle' | 'running' | 'over'
 
+export type GameMode = 'default' | 'bricks'
+
 /** L'état complet d'une partie. Immuable : `step` renvoie un nouvel état. */
 export type GameState = {
   readonly level: Level
   readonly players: readonly Player[]
   readonly targets: readonly Point[]
+  readonly bricks: readonly Point[]
   readonly tick: number
   readonly status: Status
 }

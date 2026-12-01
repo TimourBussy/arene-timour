@@ -22,12 +22,11 @@
 // voit toujours la dernière version de onOver.
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { GameState, Level, PlayerSetup } from "../engine/types.ts";
+import type { GameMode, GameState, Level, PlayerSetup } from "../engine/types.ts";
 import { Game } from "../engine/game.ts";
 import { createRenderer, DEFAULT_FOOD_COLOR } from "../renderer.ts";
 import { ARROWS, bindKeyboard, WASD } from "../input.ts";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCog, faPause, faPlay } from "@fortawesome/free-solid-svg-icons";
+import { FaGear, FaPause, FaPlay } from "react-icons/fa6";
 import { SettingsModal } from "./SettingsModal.tsx";
 
 type Props = {
@@ -41,10 +40,14 @@ export function GameScene({ level, players, onOver }: Props) {
   const gameRef = useRef<Game | null>(null);
   const drawRef = useRef<((state: GameState) => void) | null>(null);
   const foodColorRef = useRef(DEFAULT_FOOD_COLOR);
+  const modeRef = useRef<GameMode>("default");
   const pausedRef = useRef(false);
   const [paused, setPaused] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [foodColor, setFoodColor] = useState(DEFAULT_FOOD_COLOR);
+  const [mode, setMode] = useState<GameMode>("default");
+  const [draftFoodColor, setDraftFoodColor] = useState(DEFAULT_FOOD_COLOR);
+  const [draftMode, setDraftMode] = useState<GameMode>("default");
   const [scores, setScores] = useState<Readonly<Record<string, number>>>({});
   const handleOver = useEffectEvent((final: GameState) => onOver(final));
 
@@ -52,7 +55,7 @@ export function GameScene({ level, players, onOver }: Props) {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const game = new Game(level, players);
+    const game = new Game(level, players, { mode: modeRef.current });
     gameRef.current = game;
     pausedRef.current = false;
     setPaused(false);
@@ -97,6 +100,8 @@ export function GameScene({ level, players, onOver }: Props) {
 
   const openSettings = () => {
     if (!pausedRef.current) togglePause();
+    setDraftFoodColor(foodColor);
+    setDraftMode(mode);
     setSettingsOpen(true);
   };
 
@@ -105,11 +110,21 @@ export function GameScene({ level, players, onOver }: Props) {
     if (pausedRef.current) togglePause();
   };
 
-  const changeFoodColor = (color: string) => {
-    foodColorRef.current = color;
-    setFoodColor(color);
+  const startNewGame = () => {
     const game = gameRef.current;
-    if (game) drawRef.current?.(game.snapshot);
+    if (!game) return;
+
+    foodColorRef.current = draftFoodColor;
+    modeRef.current = draftMode;
+    setFoodColor(draftFoodColor);
+    setMode(draftMode);
+    game.setMode(draftMode);
+    game.start();
+    pausedRef.current = false;
+    setPaused(false);
+    setSettingsOpen(false);
+    setScores({});
+    drawRef.current?.(game.snapshot);
   };
 
   return (
@@ -129,7 +144,7 @@ export function GameScene({ level, players, onOver }: Props) {
           aria-label={paused ? "Reprendre la partie" : "Mettre en pause"}
           aria-pressed={paused}
         >
-          <FontAwesomeIcon icon={paused ? faPlay : faPause} />
+          {paused ? <FaPlay aria-hidden="true" /> : <FaPause aria-hidden="true" />}
         </button>
         <button
           type="button"
@@ -138,7 +153,7 @@ export function GameScene({ level, players, onOver }: Props) {
           aria-haspopup="dialog"
           aria-expanded={settingsOpen}
         >
-          <FontAwesomeIcon icon={faCog} />
+          <FaGear aria-hidden="true" />
         </button>
         <span className="muted" style={{ marginLeft: "auto" }}>
           Niveau « {level.name} », {players.length} joueur(s)
@@ -147,9 +162,12 @@ export function GameScene({ level, players, onOver }: Props) {
       <canvas ref={canvasRef} width={600} height={440} />
       {settingsOpen && (
         <SettingsModal
-          foodColor={foodColor}
-          onFoodColorChange={changeFoodColor}
+          foodColor={draftFoodColor}
+          mode={draftMode}
+          onFoodColorChange={setDraftFoodColor}
+          onModeChange={setDraftMode}
           onResume={resumeFromSettings}
+          onNewGame={startNewGame}
         />
       )}
     </section>

@@ -2,8 +2,8 @@
 // C'est la seule partie du moteur qui connaît le temps ; elle ne connaît toujours pas le DOM.
 
 import { Emitter } from './emitter.ts'
-import { createState, step, withTargets } from './rules.ts'
-import type { Direction, GameState, Level, PlayerSetup } from './types.ts'
+import { addBricksForFood, createState, step, withTargets } from './rules.ts'
+import type { Direction, GameMode, GameState, Level, PlayerSetup } from './types.ts'
 
 export type GameEvents = {
   start: GameState
@@ -13,6 +13,8 @@ export type GameEvents = {
 }
 
 export type GameOptions = {
+  /** Règles additionnelles appliquées à la partie. */
+  readonly mode?: GameMode
   /** Durée d'un tick en millisecondes. */
   readonly tickMs?: number
   /** Générateur aléatoire injectable (tests, serveur). */
@@ -50,6 +52,8 @@ export class Game {
   private readonly cancel: (handle: number) => void
   private readonly level: Level
   private readonly setups: readonly PlayerSetup[]
+  private mode: GameMode
+  private foodsConsumedInMode = 0
   private handle = 0
   private previous = 0
   private accumulator = 0
@@ -58,6 +62,7 @@ export class Game {
   constructor(level: Level, setups: readonly PlayerSetup[], options: GameOptions = {}) {
     this.level = level
     this.setups = setups
+    this.mode = options.mode ?? 'default'
     this.tickMs = options.tickMs ?? 120
     this.random = options.random ?? Math.random
     this.schedule = options.schedule ?? browserSchedule
@@ -70,11 +75,18 @@ export class Game {
     return this.state
   }
 
+  setMode(mode: GameMode): void {
+    if (mode === this.mode) return
+    this.mode = mode
+    this.foodsConsumedInMode = 0
+  }
+
   /** (Re)démarre une partie depuis le début. */
   start(): void {
     this.stop()
     this.state = withTargets({ ...createState(this.level, this.setups), status: 'running' }, this.random)
     this.inputs = {}
+    this.foodsConsumedInMode = 0
     this.previous = 0
     this.accumulator = 0
     this.events.emit('start', this.state)
@@ -125,8 +137,22 @@ export class Game {
 
   private advance(): void {
     const before = this.state
-    this.state = step(before, this.inputs, this.random)
+    let next = step(before, this.inputs, this.random)
     this.inputs = {}
+
+    const foodCount = next.players.reduce(
+      (total, player, index) => total + player.score - before.players[index].score,
+      0,
+    )
+    const brickResult = addBricksForFood(
+      next,
+      foodCount,
+      this.foodsConsumedInMode,
+      this.mode,
+      this.random,
+    )
+    this.foodsConsumedInMode = brickResult.foodsConsumed
+    this.state = brickResult.state
     this.events.emit('tick', this.state)
 
     this.state.players.forEach((player, i) => {

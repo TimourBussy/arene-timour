@@ -215,6 +215,21 @@ score-board {
   font-size: 1.4rem;
 }
 
+.mode-carousel-trigger {
+  display: grid;
+  width: 100%;
+  min-height: var(--carousel-item-size);
+  place-items: center;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: inherit !important;
+}
+
+.mode-carousel-trigger:hover {
+  border-color: transparent !important;
+}
+
 .mode-carousel-item.is-active {
   color: var(--accent);
   opacity: 1;
