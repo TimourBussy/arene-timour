@@ -2,14 +2,19 @@
 
 import type { GameState, Point } from './engine/types.ts'
 
+export const DEFAULT_FOOD_COLOR = '#ffd166'
+
 const COLORS = {
   background: '#141a2a',
   grid: '#1b2236',
   wall: '#3b4664',
-  target: '#ffd166',
 }
 
-export function createRenderer(canvas: HTMLCanvasElement, state: GameState) {
+export function createRenderer(
+  canvas: HTMLCanvasElement,
+  state: GameState,
+  getFoodColor: () => string = () => DEFAULT_FOOD_COLOR,
+) {
   const context = canvas.getContext('2d')
   if (context === null) throw new Error('Canvas 2D indisponible')
   const cell = Math.floor(Math.min(canvas.width / state.level.width, canvas.height / state.level.height))
@@ -42,7 +47,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState) {
     level.walls.forEach((w) => rect(w, COLORS.wall, 0))
 
     state.targets.forEach((t) => {
-      context.fillStyle = COLORS.target
+      context.fillStyle = getFoodColor()
       context.beginPath()
       context.arc(t.x * cell + cell / 2, t.y * cell + cell / 2, cell * 0.3, 0, Math.PI * 2)
       context.fill()

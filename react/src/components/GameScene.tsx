@@ -24,10 +24,11 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { GameState, Level, PlayerSetup } from "../engine/types.ts";
 import { Game } from "../engine/game.ts";
-import { createRenderer } from "../renderer.ts";
+import { createRenderer, DEFAULT_FOOD_COLOR } from "../renderer.ts";
 import { ARROWS, bindKeyboard, WASD } from "../input.ts";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faPause, faPlay } from "@fortawesome/free-solid-svg-icons";
+import { faCog, faPause, faPlay } from "@fortawesome/free-solid-svg-icons";
+import { SettingsModal } from "./SettingsModal.tsx";
 
 type Props = {
   readonly level: Level;
@@ -38,8 +39,12 @@ type Props = {
 export function GameScene({ level, players, onOver }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game | null>(null);
+  const drawRef = useRef<((state: GameState) => void) | null>(null);
+  const foodColorRef = useRef(DEFAULT_FOOD_COLOR);
   const pausedRef = useRef(false);
   const [paused, setPaused] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [foodColor, setFoodColor] = useState(DEFAULT_FOOD_COLOR);
   const [scores, setScores] = useState<Readonly<Record<string, number>>>({});
   const handleOver = useEffectEvent((final: GameState) => onOver(final));
 
@@ -51,7 +56,8 @@ export function GameScene({ level, players, onOver }: Props) {
     gameRef.current = game;
     pausedRef.current = false;
     setPaused(false);
-    const draw = createRenderer(canvas, game.snapshot);
+    const draw = createRenderer(canvas, game.snapshot, () => foodColorRef.current);
+    drawRef.current = draw;
     setScores({});
 
     const unsubscribeTick = game.events.on("tick", draw);
@@ -70,6 +76,7 @@ export function GameScene({ level, players, onOver }: Props) {
     return () => {
       game.stop();
       if (gameRef.current === game) gameRef.current = null;
+      if (drawRef.current === draw) drawRef.current = null;
       unsubscribeTick();
       unsubscribeScore();
       unsubscribeOver();
@@ -88,6 +95,23 @@ export function GameScene({ level, players, onOver }: Props) {
     else game.resume();
   };
 
+  const openSettings = () => {
+    if (!pausedRef.current) togglePause();
+    setSettingsOpen(true);
+  };
+
+  const resumeFromSettings = () => {
+    setSettingsOpen(false);
+    if (pausedRef.current) togglePause();
+  };
+
+  const changeFoodColor = (color: string) => {
+    foodColorRef.current = color;
+    setFoodColor(color);
+    const game = gameRef.current;
+    if (game) drawRef.current?.(game.snapshot);
+  };
+
   return (
     <section className="panel">
       <div className="row">
@@ -99,14 +123,35 @@ export function GameScene({ level, players, onOver }: Props) {
             style={{ color: p.color }}
           />
         ))}
-        <button type="button" onClick={togglePause} aria-pressed={paused}>
+        <button
+          type="button"
+          onClick={togglePause}
+          aria-label={paused ? "Reprendre la partie" : "Mettre en pause"}
+          aria-pressed={paused}
+        >
           <FontAwesomeIcon icon={paused ? faPlay : faPause} />
+        </button>
+        <button
+          type="button"
+          onClick={openSettings}
+          aria-label="Paramètres de la partie"
+          aria-haspopup="dialog"
+          aria-expanded={settingsOpen}
+        >
+          <FontAwesomeIcon icon={faCog} />
         </button>
         <span className="muted" style={{ marginLeft: "auto" }}>
           Niveau « {level.name} », {players.length} joueur(s)
         </span>
       </div>
       <canvas ref={canvasRef} width={600} height={440} />
+      {settingsOpen && (
+        <SettingsModal
+          foodColor={foodColor}
+          onFoodColorChange={changeFoodColor}
+          onResume={resumeFromSettings}
+        />
+      )}
     </section>
   );
 }
