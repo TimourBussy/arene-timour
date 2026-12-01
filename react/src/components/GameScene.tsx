@@ -29,6 +29,8 @@ import { ARROWS, bindKeyboard, WASD } from "../input.ts";
 import { FaGear, FaPause, FaPlay } from "react-icons/fa6";
 import { SettingsModal } from "./SettingsModal.tsx";
 
+const DEFAULT_GAME_MODE: GameMode = "default";
+
 type Props = {
   readonly level: Level;
   readonly players: readonly PlayerSetup[];
@@ -40,14 +42,14 @@ export function GameScene({ level, players, onOver }: Props) {
   const gameRef = useRef<Game | null>(null);
   const drawRef = useRef<((state: GameState) => void) | null>(null);
   const foodColorRef = useRef(DEFAULT_FOOD_COLOR);
-  const modeRef = useRef<GameMode>("default");
+  const modeRef = useRef<GameMode>(DEFAULT_GAME_MODE);
   const pausedRef = useRef(false);
   const [paused, setPaused] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [foodColor, setFoodColor] = useState(DEFAULT_FOOD_COLOR);
-  const [mode, setMode] = useState<GameMode>("default");
+  const [mode, setMode] = useState<GameMode>(DEFAULT_GAME_MODE);
   const [draftFoodColor, setDraftFoodColor] = useState(DEFAULT_FOOD_COLOR);
-  const [draftMode, setDraftMode] = useState<GameMode>("default");
+  const [draftMode, setDraftMode] = useState<GameMode>(DEFAULT_GAME_MODE);
   const [scores, setScores] = useState<Readonly<Record<string, number>>>({});
   const handleOver = useEffectEvent((final: GameState) => onOver(final));
 
@@ -127,6 +129,20 @@ export function GameScene({ level, players, onOver }: Props) {
     drawRef.current?.(game.snapshot);
   };
 
+  const randomizeSettings = () => {
+    const color = `#${Math.floor(Math.random() * 0x1000000)
+      .toString(16)
+      .padStart(6, "0")}`;
+    const modes: readonly GameMode[] = ["default", "bricks"];
+    setDraftFoodColor(color);
+    setDraftMode(modes[Math.floor(Math.random() * modes.length)]);
+  };
+
+  const resetSettings = () => {
+    setDraftFoodColor(DEFAULT_FOOD_COLOR);
+    setDraftMode(DEFAULT_GAME_MODE);
+  };
+
   return (
     <section className="panel">
       <div className="row">
@@ -166,6 +182,8 @@ export function GameScene({ level, players, onOver }: Props) {
           mode={draftMode}
           onFoodColorChange={setDraftFoodColor}
           onModeChange={setDraftMode}
+          onRandomize={randomizeSettings}
+          onReset={resetSettings}
           onResume={resumeFromSettings}
           onNewGame={startNewGame}
         />

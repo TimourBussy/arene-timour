@@ -15,6 +15,8 @@ type Props = {
   readonly mode: GameMode;
   readonly onFoodColorChange: (color: string) => void;
   readonly onModeChange: (mode: GameMode) => void;
+  readonly onRandomize: () => void;
+  readonly onReset: () => void;
   readonly onResume: () => void;
   readonly onNewGame: () => void;
 };
@@ -29,6 +31,8 @@ export function SettingsModal({
   mode,
   onFoodColorChange,
   onModeChange,
+  onRandomize,
+  onReset,
   onResume,
   onNewGame,
 }: Props) {
@@ -225,10 +229,10 @@ export function SettingsModal({
         <button type="button" className="primary" onClick={onNewGame}>
           <FaPlay aria-hidden="true" /> Jouer
         </button>
-        <button type="button" className="primary">
+        <button type="button" className="primary" onClick={onRandomize}>
           <FaDice aria-hidden="true" /> Aléatoire
         </button>
-        <button type="button" className="primary">
+        <button type="button" className="primary" onClick={onReset}>
           <FaRotateLeft aria-hidden="true" /> Réinitialiser
         </button>
       </section>
