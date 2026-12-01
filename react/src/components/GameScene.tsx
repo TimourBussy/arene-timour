@@ -21,32 +21,92 @@
 // rendu du parent : l'effet redémarrerait la partie. useEffectEvent donne une fonction stable qui
 // voit toujours la dernière version de onOver.
 
-import { useEffectEvent, useRef, useState } from 'react'
-import type { GameState, Level, PlayerSetup } from '../engine/types.ts'
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { GameState, Level, PlayerSetup } from "../engine/types.ts";
+import { Game } from "../engine/game.ts";
+import { createRenderer } from "../renderer.ts";
+import { ARROWS, bindKeyboard, WASD } from "../input.ts";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faPause, faPlay } from "@fortawesome/free-solid-svg-icons";
 
 type Props = {
-  readonly level: Level
-  readonly players: readonly PlayerSetup[]
-  readonly onOver: (final: GameState) => void
-}
+  readonly level: Level;
+  readonly players: readonly PlayerSetup[];
+  readonly onOver: (final: GameState) => void;
+};
 
 export function GameScene({ level, players, onOver }: Props) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [scores] = useState<Readonly<Record<string, number>>>({})
-  const handleOver = useEffectEvent((final: GameState) => onOver(final))
-  void handleOver // à utiliser dans l'effet
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const gameRef = useRef<Game | null>(null);
+  const pausedRef = useRef(false);
+  const [paused, setPaused] = useState(false);
+  const [scores, setScores] = useState<Readonly<Record<string, number>>>({});
+  const handleOver = useEffectEvent((final: GameState) => onOver(final));
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const game = new Game(level, players);
+    gameRef.current = game;
+    pausedRef.current = false;
+    setPaused(false);
+    const draw = createRenderer(canvas, game.snapshot);
+    setScores({});
+
+    const unsubscribeTick = game.events.on("tick", draw);
+    const unsubscribeScore = game.events.on("score", ({ playerId, score }) =>
+      setScores((currentScores) => ({ ...currentScores, [playerId]: score })),
+    );
+    const unsubscribeOver = game.events.on("over", handleOver);
+    const unbindKeyboard = [
+      players[0] && bindKeyboard(game, players[0].id, ARROWS),
+      players[1] && bindKeyboard(game, players[1].id, WASD),
+    ].filter((unbind): unbind is () => void => unbind !== undefined);
+
+    game.start();
+    draw(game.snapshot);
+
+    return () => {
+      game.stop();
+      if (gameRef.current === game) gameRef.current = null;
+      unsubscribeTick();
+      unsubscribeScore();
+      unsubscribeOver();
+      unbindKeyboard.forEach((unbind) => unbind());
+    };
+  }, [level, players]);
+
+  const togglePause = () => {
+    const game = gameRef.current;
+    if (!game) return;
+
+    const nextPaused = !pausedRef.current;
+    pausedRef.current = nextPaused;
+    setPaused(nextPaused);
+    if (nextPaused) game.pause();
+    else game.resume();
+  };
 
   return (
     <section className="panel">
       <div className="row">
         {players.map((p) => (
-          <score-board key={p.id} value={scores[p.id] ?? 0} label={p.name} style={{ color: p.color }} />
+          <score-board
+            key={p.id}
+            value={scores[p.id] ?? 0}
+            label={p.name}
+            style={{ color: p.color }}
+          />
         ))}
-        <span className="muted" style={{ marginLeft: 'auto' }}>
-          À faire (S6) : niveau « {level.name} », {players.length} joueur(s)
+        <button type="button" onClick={togglePause} aria-pressed={paused}>
+          <FontAwesomeIcon icon={paused ? faPlay : faPause} />
+        </button>
+        <span className="muted" style={{ marginLeft: "auto" }}>
+          Niveau « {level.name} », {players.length} joueur(s)
         </span>
       </div>
       <canvas ref={canvasRef} width={600} height={440} />
     </section>
-  )
+  );
 }

@@ -53,6 +53,7 @@ export class Game {
   private handle = 0
   private previous = 0
   private accumulator = 0
+  private paused = false
 
   constructor(level: Level, setups: readonly PlayerSetup[], options: GameOptions = {}) {
     this.level = level
@@ -80,17 +81,34 @@ export class Game {
     this.handle = this.schedule(this.frame)
   }
 
-  stop(): void {
+  pause(): void {
+    if (this.state.status !== 'running' || this.paused) return
+    this.paused = true
     if (this.handle !== 0) this.cancel(this.handle)
     this.handle = 0
   }
 
+  resume(): void {
+    if (!this.paused || this.state.status !== 'running') return
+    this.paused = false
+    this.previous = 0
+    this.handle = this.schedule(this.frame)
+  }
+
+  stop(): void {
+    if (this.handle !== 0) this.cancel(this.handle)
+    this.handle = 0
+    this.paused = false
+  }
+
   /** Enregistre la direction demandée par un joueur pour le prochain tick. */
   turn(playerId: string, direction: Direction): void {
+    if (this.paused) return
     this.inputs[playerId] = direction
   }
 
   private readonly frame = (now: number): void => {
+    if (this.paused) return
     if (this.previous === 0) this.previous = now
     this.accumulator += now - this.previous
     this.previous = now
