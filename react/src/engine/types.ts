@@ -50,5 +50,5 @@ export type Inputs = Readonly<Record<string, Direction | undefined>>
 /** Longueur de la trace sans cible ramassée. Chaque cible allonge la trace d'une case. */
 export const BASE_LENGTH = 4
 
-/** Nombre de cibles maintenues sur la grille. */
-export const TARGET_COUNT = 3
+/** Nombre de nourritures maintenues sur la grille. */
+export const TARGET_COUNT = 1

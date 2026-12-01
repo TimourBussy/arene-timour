@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { addBricksForFood, createState, freeCells, isFree, movePlayer, nextHead, opposite, spawnTarget, step } from './rules.ts'
-import { BASE_LENGTH, TARGET_COUNT, type GameState, type Level } from './types.ts'
+import { BASE_LENGTH, type GameState, type Level } from './types.ts'
 
 const level: Level = {
   name: 'test',
@@ -175,10 +175,10 @@ describe('movePlayer', () => {
 })
 
 describe('step', () => {
-  it('fait avancer tout le monde et maintient les cibles', () => {
+  it('fait avancer tout le monde et ne maintient qu’une nourriture', () => {
     const next = step(running(), {}, () => 0.5)
     expect(next.tick).toBe(1)
-    expect(next.targets).toHaveLength(TARGET_COUNT)
+    expect(next.targets).toHaveLength(1)
     expect(next.players[0].trail[0]).toEqual({ x: 2, y: 1 })
     expect(next.players[1].trail[0]).toEqual({ x: 3, y: 3 })
   })

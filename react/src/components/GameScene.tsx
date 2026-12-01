@@ -34,22 +34,35 @@ const DEFAULT_GAME_MODE: GameMode = "default";
 type Props = {
   readonly level: Level;
   readonly players: readonly PlayerSetup[];
+  readonly initialMode: GameMode;
+  readonly initialFoodColor: string;
+  readonly onApplySettings: (settings: {
+    readonly mode: GameMode;
+    readonly foodColor: string;
+  }) => void;
   readonly onOver: (final: GameState) => void;
 };
 
-export function GameScene({ level, players, onOver }: Props) {
+export function GameScene({
+  level,
+  players,
+  initialMode,
+  initialFoodColor,
+  onApplySettings,
+  onOver,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game | null>(null);
   const drawRef = useRef<((state: GameState) => void) | null>(null);
-  const foodColorRef = useRef(DEFAULT_FOOD_COLOR);
-  const modeRef = useRef<GameMode>(DEFAULT_GAME_MODE);
+  const foodColorRef = useRef(initialFoodColor);
+  const modeRef = useRef<GameMode>(initialMode);
   const pausedRef = useRef(false);
   const [paused, setPaused] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [foodColor, setFoodColor] = useState(DEFAULT_FOOD_COLOR);
-  const [mode, setMode] = useState<GameMode>(DEFAULT_GAME_MODE);
-  const [draftFoodColor, setDraftFoodColor] = useState(DEFAULT_FOOD_COLOR);
-  const [draftMode, setDraftMode] = useState<GameMode>(DEFAULT_GAME_MODE);
+  const [foodColor, setFoodColor] = useState(initialFoodColor);
+  const [mode, setMode] = useState<GameMode>(initialMode);
+  const [draftFoodColor, setDraftFoodColor] = useState(initialFoodColor);
+  const [draftMode, setDraftMode] = useState<GameMode>(initialMode);
   const [scores, setScores] = useState<Readonly<Record<string, number>>>({});
   const handleOver = useEffectEvent((final: GameState) => onOver(final));
 
@@ -120,6 +133,7 @@ export function GameScene({ level, players, onOver }: Props) {
     modeRef.current = draftMode;
     setFoodColor(draftFoodColor);
     setMode(draftMode);
+    onApplySettings({ mode: draftMode, foodColor: draftFoodColor });
     game.setMode(draftMode);
     game.start();
     pausedRef.current = false;
