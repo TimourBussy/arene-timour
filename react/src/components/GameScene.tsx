@@ -22,7 +22,12 @@
 // voit toujours la dernière version de onOver.
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { GameMode, GameState, Level, PlayerSetup } from "../engine/types.ts";
+import type {
+  GameMode,
+  GameState,
+  Level,
+  PlayerSetup,
+} from "../engine/types.ts";
 import { Game } from "../engine/game.ts";
 import { createRenderer, DEFAULT_FOOD_COLOR } from "../renderer.ts";
 import { ARROWS, bindKeyboard, WASD } from "../input.ts";
@@ -74,7 +79,11 @@ export function GameScene({
     gameRef.current = game;
     pausedRef.current = false;
     setPaused(false);
-    const draw = createRenderer(canvas, game.snapshot, () => foodColorRef.current);
+    const draw = createRenderer(
+      canvas,
+      game.snapshot,
+      () => foodColorRef.current,
+    );
     drawRef.current = draw;
     setScores({});
 
@@ -147,7 +156,7 @@ export function GameScene({
     const color = `#${Math.floor(Math.random() * 0x1000000)
       .toString(16)
       .padStart(6, "0")}`;
-    const modes: readonly GameMode[] = ["default", "bricks"];
+    const modes: readonly GameMode[] = ["default", "bricks", "portals"];
     setDraftFoodColor(color);
     setDraftMode(modes[Math.floor(Math.random() * modes.length)]);
   };
@@ -174,7 +183,11 @@ export function GameScene({
           aria-label={paused ? "Reprendre la partie" : "Mettre en pause"}
           aria-pressed={paused}
         >
-          {paused ? <FaPlay aria-hidden="true" /> : <FaPause aria-hidden="true" />}
+          {paused ? (
+            <FaPlay aria-hidden="true" />
+          ) : (
+            <FaPause aria-hidden="true" />
+          )}
         </button>
         <button
           type="button"

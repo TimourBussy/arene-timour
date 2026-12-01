@@ -15,6 +15,21 @@ const players: readonly PlayerSetup[] = [
 ];
 
 describe("Game pause and resume", () => {
+  it("starts portals mode with two food endpoints for each configured food", () => {
+    const game = new Game(level, players, {
+      mode: "portals",
+      random: () => 0,
+      schedule: () => 1,
+      cancel: () => {},
+    });
+
+    game.start();
+
+    expect(game.snapshot.mode).toBe("portals");
+    expect(game.snapshot.targets).toHaveLength(2);
+    game.stop();
+  });
+
   it("pauses ticks and resumes without catching up elapsed pause time", () => {
     const callbacks = new Map<number, (now: number) => void>();
     let nextHandle = 0;

@@ -2,7 +2,7 @@
 // C'est la seule partie du moteur qui connaît le temps ; elle ne connaît toujours pas le DOM.
 
 import { Emitter } from './emitter.ts'
-import { addBricksForFood, createState, step, withTargets } from './rules.ts'
+import { addBricksForFood, createState, step, targetCountForMode, withTargets } from './rules.ts'
 import type { Direction, GameMode, GameState, Level, PlayerSetup } from './types.ts'
 
 export type GameEvents = {
@@ -67,7 +67,7 @@ export class Game {
     this.random = options.random ?? Math.random
     this.schedule = options.schedule ?? browserSchedule
     this.cancel = options.cancel ?? browserCancel
-    this.state = createState(level, setups)
+    this.state = createState(level, setups, this.mode)
   }
 
   /** L'état courant, en lecture seule. */
@@ -84,7 +84,11 @@ export class Game {
   /** (Re)démarre une partie depuis le début. */
   start(): void {
     this.stop()
-    this.state = withTargets({ ...createState(this.level, this.setups), status: 'running' }, this.random)
+    this.state = withTargets(
+      { ...createState(this.level, this.setups, this.mode), status: 'running' },
+      this.random,
+      targetCountForMode(this.mode),
+    )
     this.inputs = {}
     this.foodsConsumedInMode = 0
     this.previous = 0

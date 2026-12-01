@@ -1,7 +1,7 @@
 // Tests des règles. `npm test` les exécute ; ils servent de garde‑fou pendant l'activité.
 
 import { describe, expect, it } from 'vitest'
-import { addBricksForFood, createState, freeCells, isFree, movePlayer, nextHead, opposite, spawnTarget, step } from './rules.ts'
+import { addBricksForFood, createState, freeCells, isFree, movePlayer, nextHead, opposite, spawnTarget, step, targetCountForMode } from './rules.ts'
 import { BASE_LENGTH, type GameState, type Level } from './types.ts'
 
 const level: Level = {
@@ -155,6 +155,22 @@ describe('movePlayer', () => {
     const second = movePlayer(withFirst, first, 'right') // (2,2) = mur
     expect(second.alive).toBe(false)
   })
+  it('dies when moving into the fading portal trail', () => {
+    const portalState = createState(level, [setups[0]], 'portals')
+    const player = {
+      ...portalState.players[0],
+      trail: [{ x: 2, y: 1 }],
+      portalTrail: [{ x: 3, y: 1 }],
+    }
+    const state: GameState = {
+      ...portalState,
+      status: 'running',
+      players: [player],
+    }
+
+    expect(isFree(state, { x: 3, y: 1 })).toBe(false)
+    expect(movePlayer(state, player, undefined).alive).toBe(false)
+  })
   it('mange une cible : score + 1 et trace plus longue', () => {
     const state: GameState = { ...running(), targets: [{ x: 2, y: 1 }] }
     const moved = movePlayer(state, state.players[0], undefined)
@@ -175,6 +191,12 @@ describe('movePlayer', () => {
 })
 
 describe('step', () => {
+  it('doubles the configured food count in portals mode', () => {
+    expect(targetCountForMode('default')).toBe(1)
+    expect(targetCountForMode('bricks')).toBe(1)
+    expect(targetCountForMode('portals')).toBe(2)
+  })
+
   it('fait avancer tout le monde et ne maintient qu’une nourriture', () => {
     const next = step(running(), {}, () => 0.5)
     expect(next.tick).toBe(1)
@@ -191,5 +213,43 @@ describe('step', () => {
   it('ne fait rien si la partie n\'est pas lancée', () => {
     const idle = createState(level, setups)
     expect(step(idle, {}, () => 0)).toBe(idle)
+  })
+
+  it('creates paired portal food and teleports through its pair for one point', () => {
+    const openLevel: Level = {
+      name: 'portals',
+      width: 8,
+      height: 8,
+      walls: [],
+      spawns: [{ x: 1, y: 1, direction: 'right' }],
+    }
+    const initialPortalState = createState(openLevel, [setups[0]], 'portals')
+    const portalState: GameState = {
+      ...initialPortalState,
+      status: 'running',
+      players: [
+        {
+          ...initialPortalState.players[0],
+          trail: [{ x: 1, y: 1 }, { x: 1, y: 2 }, { x: 1, y: 3 }],
+        },
+      ],
+      targets: [{ x: 2, y: 1 }, { x: 5, y: 4 }],
+    }
+
+    const next = step(portalState, {}, () => 0)
+
+    expect(next.players[0].trail[0]).toEqual({ x: 6, y: 4 })
+    expect(next.players[0].trail).toHaveLength(1)
+    expect(next.players[0].portalTrail).toEqual(portalState.players[0].trail)
+    expect(next.players[0].direction).toBe('right')
+    expect(next.players[0].score).toBe(1)
+    expect(next.targets).toHaveLength(2)
+    expect(next.targets).not.toContainEqual({ x: 2, y: 1 })
+    expect(next.targets).not.toContainEqual({ x: 5, y: 4 })
+
+    const followingTick = step(next, {}, () => 0)
+    expect(followingTick.players[0].portalTrail).toEqual(
+      portalState.players[0].trail.slice(1),
+    )
   })
 })

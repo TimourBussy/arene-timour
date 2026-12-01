@@ -7,7 +7,7 @@ import {
   FaTrophy,
 } from "react-icons/fa6";
 import type { IconType } from "react-icons";
-import { GiBrickWall } from "react-icons/gi";
+import { GiBrickWall, GiPortal } from "react-icons/gi";
 import type { GameMode } from "../engine/types.ts";
 
 type Props = {
@@ -24,6 +24,7 @@ type Props = {
 const modeCarouselItems: { icon: IconType; mode: GameMode }[] = [
   { icon: FaTrophy, mode: "default" },
   { icon: GiBrickWall, mode: "bricks" },
+  { icon: GiPortal, mode: "portals" },
 ];
 
 export function SettingsModal({
@@ -42,7 +43,9 @@ export function SettingsModal({
     readonly scrollLeft: number;
   } | null>(null);
   const didDrag = useRef(false);
-  const selectedIndex = modeCarouselItems.findIndex((item) => item.mode === mode);
+  const selectedIndex = modeCarouselItems.findIndex(
+    (item) => item.mode === mode,
+  );
   const [activeIndex, setActiveIndex] = useState(
     selectedIndex >= 0 ? selectedIndex : 0,
   );
@@ -158,7 +161,9 @@ export function SettingsModal({
     }
 
     const carousel = carouselRef.current;
-    const item = carousel?.querySelectorAll<HTMLElement>(".mode-carousel-item")[index];
+    const item = carousel?.querySelectorAll<HTMLElement>(".mode-carousel-item")[
+      index
+    ];
     if (!carousel || !item) return;
     setActiveIndex(index);
     onModeChange(modeCarouselItems[index].mode);

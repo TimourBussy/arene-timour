@@ -46,6 +46,10 @@ export function samePoint(a: Point, b: Point): boolean {
   return a.x === b.x && a.y === b.y
 }
 
+export function targetCountForMode(mode: GameMode): number {
+  return TARGET_COUNT * (mode === 'portals' ? 2 : 1)
+}
+
 /** Le point est‑il dans la grille ? */
 export function inside(level: Level, p: Point): boolean {
   return p.x >= 0 && p.y >= 0 && p.x < level.width && p.y < level.height
@@ -56,7 +60,9 @@ export function isFree(state: GameState, p: Point): boolean {
   if (!inside(state.level, p)) return false
   if (state.level.walls.some((w) => samePoint(w, p))) return false
   if (state.bricks.some((brick) => samePoint(brick, p))) return false
-  return !state.players.some((player) => player.trail.some((t) => samePoint(t, p)))
+  return !state.players.some((player) =>
+    [...player.trail, ...(player.portalTrail ?? [])].some((segment) => samePoint(segment, p)),
+  )
 }
 
 /** Toutes les cases libres de la grille (hors cibles déjà posées). */
@@ -98,7 +104,7 @@ export function addBricksForFood(
   mode: GameMode,
   random: () => number,
 ): { readonly state: GameState; readonly foodsConsumed: number } {
-  if (mode === 'default') return { state, foodsConsumed }
+  if (mode !== 'bricks') return { state, foodsConsumed }
 
   let next = state
   let totalFoods = foodsConsumed
@@ -119,21 +125,43 @@ export function addBricksForFood(
  * 4. Si la case contient une cible, le score augmente.
  * 5. La trace garde au plus BASE_LENGTH + score cases.
  */
-export function movePlayer(state: GameState, player: Player, wanted: Direction | undefined): Player {
+export function movePlayer(
+  state: GameState,
+  player: Player,
+  wanted: Direction | undefined,
+  portalExit?: Point,
+): Player {
   if (!player.alive) return player
   const direction = wanted !== undefined && wanted !== opposite(player.direction) ? wanted : player.direction
-  const head = nextHead(player.trail[0], direction)
+  const entry = nextHead(player.trail[0], direction)
+  const enteredFood = state.targets.some((target) => samePoint(target, entry))
+  const teleported = enteredFood && portalExit !== undefined
+  const head = teleported ? nextHead(portalExit, direction) : entry
   if (!isFree(state, head)) return { ...player, direction, alive: false }
-  const ate = state.targets.some((t) => samePoint(t, head))
-  const score = ate ? player.score + 1 : player.score
-  const trail = [head, ...player.trail].slice(0, BASE_LENGTH + score)
-  return { ...player, direction, trail, score }
+  const score = enteredFood ? player.score + 1 : player.score
+  const trail = teleported
+    ? [head]
+    : [head, ...player.trail].slice(0, BASE_LENGTH + score)
+  const portalTrail = teleported
+    ? player.trail
+    : player.portalTrail?.slice(1);
+  return {
+    ...player,
+    direction,
+    trail,
+    portalTrail: portalTrail?.length ? portalTrail : undefined,
+    score,
+  }
 }
 
 /** Complète les cibles jusqu'à TARGET_COUNT (sans faire avancer personne). */
-export function withTargets(state: GameState, random: () => number): GameState {
+export function withTargets(
+  state: GameState,
+  random: () => number,
+  count = TARGET_COUNT,
+): GameState {
   let next = state
-  while (next.targets.length < TARGET_COUNT) {
+  while (next.targets.length < count) {
     const spawned = spawnTarget(next, random)
     if (spawned === next) break // plus aucune case libre
     next = spawned
@@ -142,7 +170,11 @@ export function withTargets(state: GameState, random: () => number): GameState {
 }
 
 /** Crée l'état de départ : chaque joueur sur son point de départ, aucune cible. */
-export function createState(level: Level, setups: readonly PlayerSetup[]): GameState {
+export function createState(
+  level: Level,
+  setups: readonly PlayerSetup[],
+  mode: GameMode = 'default',
+): GameState {
   const players = setups.map((setup, i): Player => {
     const spawn = level.spawns[i % level.spawns.length]
     return {
@@ -153,14 +185,45 @@ export function createState(level: Level, setups: readonly PlayerSetup[]): GameS
       score: 0,
     }
   })
-  return { level, players, targets: [], bricks: [], tick: 0, status: 'idle' }
+  return { level, players, targets: [], bricks: [], mode, tick: 0, status: 'idle' }
 }
 
 /** Un tick complet : tous les joueurs avancent, les cibles mangées sont remplacées. */
 export function step(state: GameState, inputs: Inputs, random: () => number): GameState {
   if (state.status !== 'running') return state
 
-  const moved = state.players.map((p) => movePlayer(state, p, inputs[p.id]))
+  const consumedPortalPairs = new Set<number>()
+  const moved = state.players.map((player) => {
+    let portalExit: Point | undefined
+    if (state.mode === 'portals') {
+      const requestedDirection = inputs[player.id]
+      const direction =
+        requestedDirection !== undefined && requestedDirection !== opposite(player.direction)
+          ? requestedDirection
+          : player.direction
+      const entry = nextHead(player.trail[0], direction)
+      const targetIndex = state.targets.findIndex((target) => samePoint(target, entry))
+      if (targetIndex >= 0) {
+        const pairedIndex = targetIndex % 2 === 0 ? targetIndex + 1 : targetIndex - 1
+        portalExit = state.targets[pairedIndex]
+      }
+    }
+
+    const nextPlayer = movePlayer(state, player, inputs[player.id], portalExit)
+    if (nextPlayer.score > player.score && portalExit) {
+      const requestedDirection = inputs[player.id]
+      const direction =
+        requestedDirection !== undefined && requestedDirection !== opposite(player.direction)
+          ? requestedDirection
+          : player.direction
+      const entry = nextHead(player.trail[0], direction)
+      const targetIndex = state.targets.findIndex((target) => samePoint(target, entry))
+      if (targetIndex >= 0) {
+        consumedPortalPairs.add(Math.floor(targetIndex / 2) * 2)
+      }
+    }
+    return nextPlayer
+  })
 
   // Deux têtes sur la même case : les deux joueurs meurent.
   const players = moved.map((p) => {
@@ -170,9 +233,16 @@ export function step(state: GameState, inputs: Inputs, random: () => number): Ga
   })
 
   const heads = players.filter((p) => p.alive).map((p) => p.trail[0])
-  const targets = state.targets.filter((t) => !heads.some((h) => samePoint(h, t)))
+  const targets =
+    state.mode === 'portals'
+      ? state.targets.filter((_, index) => !consumedPortalPairs.has(Math.floor(index / 2) * 2))
+      : state.targets.filter((t) => !heads.some((h) => samePoint(h, t)))
 
-  const next = withTargets({ ...state, players, targets, tick: state.tick + 1 }, random)
+  const next = withTargets(
+    { ...state, players, targets, tick: state.tick + 1 },
+    random,
+    targetCountForMode(state.mode),
+  )
 
   const status = players.some((p) => p.alive) ? 'running' : 'over'
   return { ...next, status }

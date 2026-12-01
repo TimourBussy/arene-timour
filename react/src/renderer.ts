@@ -55,6 +55,13 @@ export function createRenderer(
 
     state.players.forEach((player) => {
       const alpha = player.alive ? 1 : 0.35
+      const portalTrail = player.portalTrail
+      if (portalTrail?.length) {
+        portalTrail.forEach((p, index) => {
+          context.globalAlpha = alpha
+          rect(p, player.color, index === 0 ? 1 : 3)
+        })
+      }
       context.globalAlpha = alpha
       player.trail.forEach((p, i) => rect(p, player.color, i === 0 ? 1 : 3))
       context.globalAlpha = 1
