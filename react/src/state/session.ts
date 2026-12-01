@@ -24,6 +24,7 @@ export type Session =
 
 export type SessionAction =
   | { readonly type: 'addPlayer'; readonly name: string; readonly color: string }
+  | { readonly type: 'renamePlayer'; readonly id: string; readonly name: string }
   | { readonly type: 'removePlayer'; readonly id: string }
   | { readonly type: 'toggleReady'; readonly id: string }
   | { readonly type: 'chooseLevel'; readonly levelFile: string }
@@ -48,6 +49,11 @@ export function sessionReducer(session: Session, action: SessionAction): Session
       const player: PlayerDraft = { id: `p${nextId++}`, name: action.name, color: action.color, ready: false }
       return { ...session, players: [...session.players, player] }
     }
+    case 'renamePlayer':
+      return {
+        ...session,
+        players: session.players.map((p) => (p.id === action.id ? { ...p, name: action.name } : p)),
+      }
     case 'removePlayer':
       return { ...session, players: session.players.filter((p) => p.id !== action.id) }
     case 'toggleReady':

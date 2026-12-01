@@ -28,6 +28,7 @@ export function LobbyScreen() {
       <Lobby
         players={session.players}
         onAdd={(name, color) => dispatch({ type: 'addPlayer', name, color })}
+        onRename={(id, name) => dispatch({ type: 'renamePlayer', id, name })}
         onRemove={(id) => dispatch({ type: 'removePlayer', id })}
         onToggleReady={(id) => dispatch({ type: 'toggleReady', id })}
       />
