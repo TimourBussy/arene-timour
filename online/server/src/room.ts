@@ -90,11 +90,11 @@ export class Room {
         // Le nom vient du membre (fixé au join), jamais du message : impossible d'usurper un autre joueur.
         return this.broadcast({ type: 'chat', line: { from: id, name: member.name, text: message.text, at: this.now() } })
       case 'ready':
-        // ACTIVITÉ S8 : mettre member.ready à jour puis rediffuser la présence
-        return void todo('ready', member, message)
+        member.ready = message.ready
+        return this.broadcastPresence()
       case 'cursor':
-        // ACTIVITÉ S8 : mémoriser { x, y } dans member.cursor puis rediffuser la présence
-        return void todo('cursor', member, message)
+        member.cursor = { x: message.x, y: message.y }
+        return this.broadcastPresence()
       case 'start':
         // ACTIVITÉ S9 :
         //   - si `id` n'est pas l'hôte (this.hostId) : sendTo(id, { type: 'error', message: "Seul l'hôte peut lancer la partie" })

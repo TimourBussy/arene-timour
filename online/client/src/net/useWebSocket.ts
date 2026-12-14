@@ -29,28 +29,47 @@ export function useWebSocket(onMessage: (message: ServerMessage) => void) {
   //      sinon handleMessage(message) ; onclose → setStatus('closed'), socketRef.current = null ; onerror → socket.close().
   //   3. Nettoyage : fermer la connexion au démontage (et ne pas se reconnecter dans ce cas).
   //   4. S8 : à la fermeture non voulue, réessayer après 1 s, 2 s, 4 s… (max 8 s) ; remettre le compteur à 0 à l'ouverture.
-  //   (S8, reconnexion : pas encore faite.)
   useEffect(() => {
-    const socket = new WebSocket(socketUrl())
-    socketRef.current = socket
-    setStatus('connecting')
+    let socket: WebSocket | null = null
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    let attempt = 0
+    let disposed = false
 
-    socket.onopen = () => setStatus('open')
-    socket.onmessage = (event: MessageEvent) => {
-      const message = typeof event.data === 'string' ? parseServerMessage(event.data) : null
-      if (message === null) {
-        console.warn('Message serveur ignoré :', event.data)
-        return
+    const connect = (): void => {
+      const current = new WebSocket(socketUrl())
+      socket = current
+      socketRef.current = current
+      setStatus('connecting')
+
+      current.onopen = () => {
+        attempt = 0
+        setStatus('open')
       }
-      handleMessage(message)
+      current.onmessage = (event: MessageEvent) => {
+        const message = typeof event.data === 'string' ? parseServerMessage(event.data) : null
+        if (message === null) {
+          console.warn('Message serveur ignoré :', event.data)
+          return
+        }
+        handleMessage(message)
+      }
+      current.onclose = () => {
+        if (socketRef.current === current) socketRef.current = null
+        setStatus('closed')
+        if (disposed) return
+        const delay = Math.min(1000 * 2 ** attempt, 8000)
+        attempt++
+        retryTimer = setTimeout(connect, delay)
+      }
+      current.onerror = () => current.close()
     }
-    socket.onclose = () => {
-      if (socketRef.current === socket) socketRef.current = null
-      setStatus('closed')
-    }
-    socket.onerror = () => socket.close()
+
+    connect()
 
     return () => {
+      disposed = true
+      clearTimeout(retryTimer)
+      if (socket === null) return
       socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null
       if (socketRef.current === socket) socketRef.current = null
       socket.close()
