@@ -2,7 +2,7 @@
 // La partie est le moteur de la S1, exécuté ici à tick fixe : createState + step, rien d'autre.
 
 import { createState, step, withTargets } from '../../shared/src/engine/rules.ts'
-import type { Direction, GameState } from '../../shared/src/engine/types.ts'
+import type { Direction, GameState, PlayerSetup } from '../../shared/src/engine/types.ts'
 import type { ClientMessage, Presence, ServerMessage } from '../../shared/src/protocol.ts'
 import type { LevelStore } from './levels.ts'
 
@@ -22,11 +22,6 @@ export type RoomOptions = {
   readonly tickMs?: number
   readonly random?: () => number
   readonly now?: () => number
-}
-
-/** Marqueur de travail à faire : lève une erreur explicite. À supprimer une fois la méthode écrite. */
-function todo(name: string, ..._args: unknown[]): never {
-  throw new Error(`TODO : Room.${name} n'est pas encore implémentée`)
 }
 
 let nextMemberId = 1
@@ -96,14 +91,14 @@ export class Room {
         member.cursor = { x: message.x, y: message.y }
         return this.broadcastPresence()
       case 'start':
-        // ACTIVITÉ S9 :
-        //   - si `id` n'est pas l'hôte (this.hostId) : sendTo(id, { type: 'error', message: "Seul l'hôte peut lancer la partie" })
-        //   - si un membre n'est pas prêt : sendTo(id, { type: 'error', message: 'Tout le monde doit être prêt' })
-        //   - sinon this.startGame(message.levelFile)
-        return void todo('start', message, this.hostId, this.startGame)
+        if (id !== this.hostId) return this.sendTo(id, { type: 'error', message: "Seul l'hôte peut lancer la partie" })
+        if ([...this.members.values()].some((m) => !m.ready)) {
+          return this.sendTo(id, { type: 'error', message: 'Tout le monde doit être prêt' })
+        }
+        return this.startGame(message.levelFile)
       case 'turn':
-        // ACTIVITÉ S9 : mémoriser la direction demandée pour le prochain tick (this.inputs[id] = ...)
-        return void todo('turn', message, this.inputs)
+        this.inputs[id] = message.direction
+        return
     }
   }
 
@@ -117,7 +112,14 @@ export class Room {
    * Le moteur est celui de la S1 : createState et withTargets viennent de shared/src/engine/rules.ts.
    */
   private startGame(levelFile: string): void {
-    todo('startGame', levelFile, createState, withTargets, this.random, this.timer, this.tickMs)
+    const level = this.levels.get(levelFile)
+    if (level === undefined) return this.broadcast({ type: 'error', message: `Niveau inconnu : ${levelFile}` })
+    this.stopGame()
+    const setups: PlayerSetup[] = [...this.members.values()].map(({ id, name, color }) => ({ id, name, color }))
+    this.state = withTargets({ ...createState(level, setups), status: 'running' }, this.random)
+    this.inputs = {}
+    this.broadcast({ type: 'state', state: this.state })
+    this.timer = setInterval(() => this.tick(), this.tickMs)
   }
 
   /**
@@ -129,7 +131,15 @@ export class Room {
    *      rediffuser la présence
    */
   tick(): void {
-    todo('tick', step)
+    if (this.state === null || this.state.status !== 'running') return
+    this.state = step(this.state, this.inputs, this.random)
+    this.inputs = {}
+    this.broadcast({ type: 'state', state: this.state })
+    if (this.state.status !== 'over') return
+    this.broadcast({ type: 'over', state: this.state })
+    this.stopGame()
+    for (const member of this.members.values()) member.ready = false
+    this.broadcastPresence()
   }
 
   private stopGame(): void {
