@@ -91,7 +91,7 @@ export function samePoint(a: Point, b: Point): boolean {
 }
 
 export function targetCountForMode(mode: GameMode): number {
-  return TARGET_COUNT * (mode === "portals" ? 2 : 1);
+  return TARGET_COUNT * (mode === "portals" || mode === "ghost" ? 2 : 1);
 }
 
 export function inside(level: Level, p: Point): boolean {
@@ -106,9 +106,31 @@ export function isSolidSegment(
   return mode !== "dotted" || index === 0 || (player.moves - index) % 2 === 0;
 }
 
+export function isGhostSegment(player: Player, index: number): boolean {
+  return player.ghost?.[index] === true;
+}
+
+export function nextGhost(
+  player: Player,
+  length: number,
+  ate: boolean,
+): boolean[] | undefined {
+  const shifted = Array.from({ length }, (_, i) =>
+    i === 0 ? false : isGhostSegment(player, i - 1),
+  );
+  if (ate) return shifted.map((ghost, i) => i > 0 && !ghost);
+  const first = shifted.indexOf(true);
+  if (first < 0) return undefined;
+  const restored = shifted.map((ghost, i) => ghost && i !== first);
+  return restored.includes(true) ? restored : undefined;
+}
+
 export function solidSegments(mode: GameMode, player: Player): Point[] {
   return [
-    ...player.trail.filter((_, index) => isSolidSegment(mode, player, index)),
+    ...player.trail.filter(
+      (_, index) =>
+        isSolidSegment(mode, player, index) && !isGhostSegment(player, index),
+    ),
     ...(player.portalTrail ?? []),
   ];
 }
@@ -183,7 +205,6 @@ export function addBricksForFood(
   return { state: next, foodsConsumed: totalFoods };
 }
 
-/** La direction prise ce tick : celle demandée, sauf demi-tour impossible. */
 export function resolvedDirection(
   player: Player,
   wanted: Direction | undefined,
@@ -193,16 +214,10 @@ export function resolvedDirection(
     : player.direction;
 }
 
-/** Retire d'une liste l'élément à l'indice donné. */
 function without<T>(items: readonly T[], index: number): T[] {
   return items.filter((_, i) => i !== index);
 }
 
-/**
- * Mode blocks : chaque serpent qui avance sur un bloc le pousse d'une case.
- * Poussé dans son trou, le bloc et le trou disparaissent et le serpent marque.
- * Si le bloc ne peut pas avancer (mur, brique, serpent, autre bloc), le serpent meurt.
- */
 export function pushBoxes(
   state: GameState,
   inputs: Inputs,
@@ -240,10 +255,6 @@ export function pushBoxes(
   return { state: current, scorers, crushed };
 }
 
-/**
- * Mode blocks : ajoute un bloc et son trou. Le bloc a ses 4 voisins libres (pour
- * pouvoir le pousser dans tous les sens) et n'apparaît pas à 2 cases ou moins d'une tête.
- */
 export function spawnBoxAndHole(
   state: GameState,
   random: () => number,
@@ -313,7 +324,7 @@ export function movePlayer(
       : player.direction;
   const entry = stepFrom(state, player.trail[0], direction);
   const yinyang = state.mode === "yinyang";
-  const enteredFood = scored || state.targets.some(
+  const enteredFood = scored || (state.mode === "ghost" ? state.targets.slice(0, 1) : state.targets).some(
     (target) =>
       samePoint(target, entry) ||
       (yinyang && samePoint(target, mirror(state.level, entry))),
@@ -344,6 +355,10 @@ export function movePlayer(
     trail,
     portalTrail: portalTrail?.length ? portalTrail : undefined,
     poisoned,
+    ghost:
+      state.mode === "ghost"
+        ? nextGhost(player, trail.length, enteredFood)
+        : player.ghost,
     score,
     moves: player.moves + 1,
   };
@@ -609,7 +624,12 @@ export function step(
       ? state.targets.filter(
           (_, index) => !consumedPortalPairs.has(Math.floor(index / 2) * 2),
         )
-      : state.targets.filter((t) => !aliveHeads.some((h) => samePoint(h, t)));
+      : state.mode === "ghost"
+        ? state.targets.filter(
+            (t, index) =>
+              index > 0 || !aliveHeads.some((h) => samePoint(h, t)),
+          )
+        : state.targets.filter((t) => !aliveHeads.some((h) => samePoint(h, t)));
 
   const poisons =
     state.mode !== "poison" || targets.length < state.targets.length

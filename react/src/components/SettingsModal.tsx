@@ -20,6 +20,7 @@ import {
 } from "react-icons/gi";
 import type { GameMode } from "../engine/types.ts";
 import { IoMdInfinite } from "react-icons/io";
+import { TbCircleDotted } from "react-icons/tb";
 
 type Props = {
   readonly foodColor: string;
@@ -44,6 +45,7 @@ const modeCarouselItems: { icon: IconType; mode: GameMode }[] = [
   { icon: FaKey, mode: "key" },
   { icon: GiWoodenCrate, mode: "blocks" },
   { icon: FaSkull, mode: "poison" },
+  { icon: TbCircleDotted, mode: "ghost" },
 ];
 
 export function SettingsModal({

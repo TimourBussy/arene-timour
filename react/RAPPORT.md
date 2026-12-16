@@ -16,6 +16,7 @@ J'ai fait le choix de prolonger le jeu snake. Ce prolongement ajoute de nombreux
 - Key : au lieu d'une nourriture, on a une clé (un cercle jaune) et un bloc verrouillé, qui compte comme un mur. Ramasser la clé supprime le bloc libérant une nourriture, qu'il faut ensuite aller manger.
 - Blocks : plus de nourriture, mais un bloc et un trou. Il faut pousser le bloc jusqu'au trou : le bloc et le trou disparaissent, on marque 1 point et un nouveau bloc et un nouveau trou apparaissent.
 - Poison : 2 nourritures à chaque fois, une de la couleur choisie et une en gris. La bonne rapporte 1 point. La grise ne rapporte rien et empoisonne le serpent pendant 1 seconde : il devient gris et se déplace tout seul, au hasard, en changeant de direction à chaque case. Si la direction tirée est dans un mur, il longe le mur.
+- Ghost : 2 nourritures à la fois, la n (mangeable) et la n + 1 (en opacité réduite, pas encore mangeable). Manger la n rend la n + 1 mangeable et inverse chaque case du corps (hors tête) : les cases pleines deviennent fantômes (opacité réduite, traversables) et inversement. Chaque tick, une case fantôme redevient pleine, de la tête vers la queue.
 
 ## 2. Architecture
 
@@ -58,3 +59,4 @@ Redesigner le serpent pour que ça ne soit pas simplement des carrés, remplacer
 | Mode key            | 15      |
 | Mode blocks         | 15      |
 | Mode poison         | 15      |
+| Mode ghost          | 15      |

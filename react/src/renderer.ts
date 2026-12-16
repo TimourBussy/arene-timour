@@ -1,9 +1,15 @@
 // Rendu de l'état sur un canvas. Le renderer lit l'état, il ne le modifie jamais.
 
-import { isSolidSegment, mirroredTrail } from "./engine/rules.ts";
+import {
+  isGhostSegment,
+  isSolidSegment,
+  mirroredTrail,
+} from "./engine/rules.ts";
 import type { GameState, Point } from "./engine/types.ts";
 
 export const DEFAULT_FOOD_COLOR = "#ffd166";
+
+const GHOST_ALPHA = 0.35;
 
 const COLORS = {
   background: "#141a2a",
@@ -143,7 +149,14 @@ export function createRenderer(
         });
       });
     };
-    food(state.targets, getFoodColor());
+    if (state.mode === "ghost") {
+      food(state.targets.slice(0, 1), getFoodColor());
+      context.globalAlpha = GHOST_ALPHA;
+      food(state.targets.slice(1), getFoodColor());
+      context.globalAlpha = 1;
+    } else {
+      food(state.targets, getFoodColor());
+    }
     food(state.poisons, poisonColor);
 
     state.players.forEach((player) => {
@@ -158,9 +171,13 @@ export function createRenderer(
       }
       context.globalAlpha = alpha;
       player.trail.forEach((p, i) => {
-        if (isSolidSegment(state.mode, player, i))
-          rect(p, color, i === 0 ? 1 : 3);
+        if (!isSolidSegment(state.mode, player, i)) return;
+        context.globalAlpha = isGhostSegment(player, i)
+          ? alpha * GHOST_ALPHA
+          : alpha;
+        rect(p, color, i === 0 ? 1 : 3);
       });
+      context.globalAlpha = alpha;
       mirroredTrail(state, player).forEach((p, i) =>
         rect(p, color, i === 0 ? 1 : 3),
       );

@@ -27,6 +27,7 @@ export type Player = PlayerSetup & {
   readonly moves: number;
   readonly frozen?: number;
   readonly poisoned?: number;
+  readonly ghost?: readonly boolean[];
 };
 
 export type Status = "idle" | "running" | "over";
@@ -42,7 +43,8 @@ export type GameMode =
   | "yinyang"
   | "key"
   | "blocks"
-  | "poison";
+  | "poison"
+  | "ghost";
 
 export type GameState = {
   readonly level: Level;

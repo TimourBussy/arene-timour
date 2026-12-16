@@ -7,6 +7,7 @@ import {
   foodMovesOnTick,
   collectKeys,
   freeCells,
+  nextGhost,
   poisonedDirection,
   spawnBoxAndHole,
   spawnKeyAndLock,
@@ -812,5 +813,72 @@ describe("mode poison", () => {
     const state = poison([], []);
     const player = { ...state.players[0], trail: [{ x: 7, y: 0 }], direction: "right" as const };
     expect(poisonedDirection({ ...state, players: [player] }, player, () => 0)).toBe("down");
+  });
+});
+
+describe("mode ghost", () => {
+  const open: Level = {
+    name: "ouvert",
+    width: 10,
+    height: 6,
+    walls: [],
+    spawns: [{ x: 1, y: 1, direction: "right" }],
+  };
+  const body = [
+    { x: 4, y: 2 },
+    { x: 3, y: 2 },
+    { x: 2, y: 2 },
+    { x: 1, y: 2 },
+  ];
+
+  function ghostMode(targets: Point[], ghost?: boolean[]): GameState {
+    const state = createState(open, [setups[0]], "ghost");
+    return {
+      ...state,
+      status: "running",
+      players: [{ ...state.players[0], trail: body, direction: "right", ghost }],
+      targets,
+    };
+  }
+
+  it("fait apparaître 2 nourritures : n et n + 1", () => {
+    const state = withTargets(createState(open, [setups[0]], "ghost"), () => 0.5, 2);
+    expect(state.targets).toHaveLength(2);
+  });
+
+  it("la nourriture n + 1 ne peut pas encore être mangée", () => {
+    const next = step(ghostMode([{ x: 8, y: 4 }, { x: 5, y: 2 }]), {}, () => 0.5);
+    expect(next.players[0].score).toBe(0);
+    expect(next.targets).toEqual([{ x: 8, y: 4 }, { x: 5, y: 2 }]);
+  });
+
+  it("manger n : n + 1 devient mangeable et tout le corps sauf la tête devient fantôme", () => {
+    const next = step(ghostMode([{ x: 5, y: 2 }, { x: 8, y: 4 }]), {}, () => 0.5);
+    const player = next.players[0];
+    expect(player.score).toBe(1);
+    expect(next.targets[0]).toEqual({ x: 8, y: 4 });
+    expect(next.targets).toHaveLength(2);
+    expect(player.ghost).toEqual([false, true, true, true, true]);
+  });
+
+  it("chaque tick, une case redevient pleine, de la tête vers la queue", () => {
+    let state = ghostMode([{ x: 8, y: 4 }, { x: 9, y: 5 }], [false, true, true, true]);
+    state = step(state, {}, () => 0.5);
+    expect(state.players[0].ghost).toEqual([false, false, false, true]);
+    state = step(state, {}, () => 0.5);
+    expect(state.players[0].ghost).toBeUndefined();
+  });
+
+  it("manger à nouveau inverse chaque case du corps", () => {
+    const player = { ...ghostMode([]).players[0], ghost: [false, false, true, true] };
+    expect(nextGhost(player, 5, true)).toEqual([false, true, true, false, false]);
+  });
+
+  it("les cases fantômes peuvent être traversées, pas les pleines", () => {
+    const ghostly = ghostMode([], [false, true, true, true]);
+    expect(isFree(ghostly, { x: 3, y: 2 })).toBe(true);
+    const solid = ghostMode([], [false, false, true, true]);
+    expect(isFree(solid, { x: 3, y: 2 })).toBe(false);
+    expect(isFree(solid, { x: 2, y: 2 })).toBe(true);
   });
 });

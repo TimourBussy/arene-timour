@@ -154,6 +154,7 @@ export function GameScene({
       "key",
       "blocks",
       "poison",
+      "ghost",
     ];
     changeFoodColor(color);
     setDraftMode(modes[Math.floor(Math.random() * modes.length)]);
