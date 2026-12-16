@@ -1,5 +1,6 @@
 import {
   BASE_LENGTH,
+  REVERSE_PAUSE_TICKS,
   TARGET_COUNT,
   type Direction,
   type GameMode,
@@ -35,6 +36,22 @@ export function nextHead(head: Point, direction: Direction): Point {
     case "right":
       return { x: head.x + 1, y: head.y };
   }
+}
+
+export function directionBetween(from: Point, to: Point): Direction {
+  if (to.x > from.x) return "right";
+  if (to.x < from.x) return "left";
+  return to.y > from.y ? "down" : "up";
+}
+
+/** Inverse le serpent : la queue devient la tête, et il repart dans le sens opposé. */
+export function reversed(player: Player): Player {
+  const trail = [...player.trail].reverse();
+  const direction =
+    trail.length >= 2
+      ? directionBetween(trail[1], trail[0])
+      : opposite(player.direction);
+  return { ...player, trail, direction, frozen: REVERSE_PAUSE_TICKS };
 }
 
 export function wrap(level: Level, p: Point): Point {
@@ -146,6 +163,9 @@ export function movePlayer(
   portalExit?: Point,
 ): Player {
   if (!player.alive) return player;
+  if (player.frozen) {
+    return { ...player, frozen: player.frozen > 1 ? player.frozen - 1 : undefined };
+  }
   const direction =
     wanted !== undefined && wanted !== opposite(player.direction)
       ? wanted
@@ -160,7 +180,7 @@ export function movePlayer(
     ? [head]
     : [head, ...player.trail].slice(0, BASE_LENGTH + score);
   const portalTrail = teleported ? player.trail : player.portalTrail?.slice(1);
-  return {
+  const next: Player = {
     ...player,
     direction,
     trail,
@@ -168,6 +188,7 @@ export function movePlayer(
     score,
     moves: player.moves + 1,
   };
+  return enteredFood && state.mode === "reverse" ? reversed(next) : next;
 }
 
 export function withTargets(

@@ -13,7 +13,13 @@ import {
   step,
   targetCountForMode,
 } from "./rules.ts";
-import { BASE_LENGTH, type GameState, type Level } from "./types.ts";
+import {
+  BASE_LENGTH,
+  REVERSE_PAUSE_TICKS,
+  type GameState,
+  type Level,
+  type Player,
+} from "./types.ts";
 
 const level: Level = {
   name: "test",
@@ -410,5 +416,70 @@ describe("mode défilement", () => {
     const state = running();
     const player = { ...state.players[0], trail: [{ x: 5, y: 1 }], direction: "right" as const };
     expect(movePlayer(state, player, undefined).alive).toBe(false);
+  });
+});
+
+describe("mode reverse", () => {
+  function reverse(): GameState {
+    return { ...createState(level, [setups[0]], "reverse"), status: "running" };
+  }
+
+  it("en mangeant, la queue devient la tête et le serpent repart dans l'autre sens", () => {
+    const state = reverse();
+    const player = {
+      ...state.players[0],
+      direction: "right" as const,
+      trail: [
+        { x: 3, y: 1 },
+        { x: 2, y: 1 },
+        { x: 1, y: 1 },
+        { x: 1, y: 2 },
+      ],
+    };
+    const moved = movePlayer(
+      { ...state, players: [player], targets: [{ x: 4, y: 1 }] },
+      player,
+      undefined,
+    );
+    expect(moved.score).toBe(1);
+    expect(moved.trail).toEqual([
+      { x: 1, y: 2 },
+      { x: 1, y: 1 },
+      { x: 2, y: 1 },
+      { x: 3, y: 1 },
+      { x: 4, y: 1 },
+    ]);
+    // L'ancienne queue montait (1,2) → (1,1) : la nouvelle tête repart vers le bas.
+    expect(moved.direction).toBe("down");
+    expect(moved.frozen).toBe(REVERSE_PAUSE_TICKS);
+  });
+
+  it("reste immobile pendant la petite pause, puis repart", () => {
+    const state = reverse();
+    let player: Player = {
+      ...state.players[0],
+      direction: "down" as const,
+      trail: [{ x: 1, y: 1 }],
+      frozen: 2,
+    };
+    player = movePlayer({ ...state, players: [player] }, player, "right");
+    expect(player.trail[0]).toEqual({ x: 1, y: 1 });
+    player = movePlayer({ ...state, players: [player] }, player, undefined);
+    expect(player.trail[0]).toEqual({ x: 1, y: 1 });
+    expect(player.frozen).toBeUndefined();
+    player = movePlayer({ ...state, players: [player] }, player, undefined);
+    expect(player.trail[0]).toEqual({ x: 1, y: 2 });
+  });
+
+  it("ne s'inverse pas dans les autres modes", () => {
+    const state = running();
+    const player = { ...state.players[0], trail: [{ x: 1, y: 1 }] };
+    const moved = movePlayer(
+      { ...state, targets: [{ x: 2, y: 1 }] },
+      player,
+      undefined,
+    );
+    expect(moved.trail[0]).toEqual({ x: 2, y: 1 });
+    expect(moved.frozen).toBeUndefined();
   });
 });

@@ -25,11 +25,19 @@ export type Player = PlayerSetup & {
   readonly alive: boolean;
   readonly score: number;
   readonly moves: number;
+  /** Ticks restants pendant lesquels le serpent reste immobile (mode reverse). */
+  readonly frozen?: number;
 };
 
 export type Status = "idle" | "running" | "over";
 
-export type GameMode = "default" | "bricks" | "portals" | "dotted" | "scrolling";
+export type GameMode =
+  | "default"
+  | "bricks"
+  | "portals"
+  | "dotted"
+  | "scrolling"
+  | "reverse";
 
 export type GameState = {
   readonly level: Level;
@@ -46,3 +54,5 @@ export type Inputs = Readonly<Record<string, Direction | undefined>>;
 export const BASE_LENGTH = 4;
 
 export const TARGET_COUNT = 1;
+
+export const REVERSE_PAUSE_TICKS = 0.1;

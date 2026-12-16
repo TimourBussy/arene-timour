@@ -3,11 +3,12 @@ import {
   FaArrowLeft,
   FaDice,
   FaPlay,
+  FaRightLeft,
   FaRotateLeft,
   FaTrophy,
 } from "react-icons/fa6";
 import type { IconType } from "react-icons";
-import { GiBrickWall, GiCheeseWedge, GiGlobe, GiPortal } from "react-icons/gi";
+import { GiBrickWall, GiCheeseWedge, GiPortal } from "react-icons/gi";
 import type { GameMode } from "../engine/types.ts";
 import { IoMdInfinite } from "react-icons/io";
 
@@ -28,6 +29,7 @@ const modeCarouselItems: { icon: IconType; mode: GameMode }[] = [
   { icon: GiPortal, mode: "portals" },
   { icon: GiCheeseWedge, mode: "dotted" },
   { icon: IoMdInfinite, mode: "scrolling" },
+  { icon: FaRightLeft, mode: "reverse" },
 ];
 
 export function SettingsModal({
