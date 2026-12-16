@@ -1,26 +1,3 @@
-// ACTIVITÉ S6 (45 min, partie 2) : le moteur dans React.
-//
-// Le canvas est un élément DOM que React ne redessine pas : c'est le renderer qui le fait à chaque tick.
-// React se charge du HUD (les <score-board>) et du cycle de vie : créer la partie quand le composant
-// est monté, l'arrêter quand il est démonté.
-//
-// À faire, dans un useEffect dépendant de [level, players] :
-//   1. Récupérer le canvas via canvasRef.current (peut être null : sortir si c'est le cas).
-//   2. Créer `new Game(level, players)`, un renderer avec createRenderer(canvas, game.snapshot),
-//      dessiner une première fois.
-//   3. S'abonner : 'tick' → draw ; 'score' → mettre à jour `scores` (setScores avec une copie :
-//      { ...s, [playerId]: score }) ; 'over' → handleOver.
-//   4. Brancher le clavier : ARROWS sur le premier joueur, WASD sur le second s'il existe
-//      (bindKeyboard renvoie la fonction qui débranche).
-//   5. game.start().
-//   6. Renvoyer la fonction de nettoyage : game.stop() et TOUTES les fonctions de désabonnement.
-//      (StrictMode monte, démonte et remonte le composant en développement : si le nettoyage est
-//      incomplet, vous entendrez deux parties tourner en même temps.)
-//
-// Pourquoi handleOver et pas onOver directement dans l'effet ? Parce que onOver change à chaque
-// rendu du parent : l'effet redémarrerait la partie. useEffectEvent donne une fonction stable qui
-// voit toujours la dernière version de onOver.
-
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type {
   GameMode,
@@ -165,7 +142,12 @@ export function GameScene({
     const color = `#${Math.floor(Math.random() * 0x1000000)
       .toString(16)
       .padStart(6, "0")}`;
-    const modes: readonly GameMode[] = ["default", "bricks", "portals"];
+    const modes: readonly GameMode[] = [
+      "default",
+      "bricks",
+      "portals",
+      "dotted",
+    ];
     changeFoodColor(color);
     setDraftMode(modes[Math.floor(Math.random() * modes.length)]);
   };
