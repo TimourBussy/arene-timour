@@ -3,6 +3,7 @@
 
 import { createContext, useContext, type Dispatch } from 'react'
 import type { GameState, Level } from '../../../shared/src/engine/types.ts'
+import type { BotMode } from '../hooks/useBots.ts'
 
 export type PlayerDraft = {
   readonly id: string
@@ -11,7 +12,7 @@ export type PlayerDraft = {
   readonly ready: boolean
 }
 
-export type BotSettings = { readonly count: number; readonly depth: number; readonly mode: 'main' | 'worker' }
+export type BotSettings = { readonly count: number; readonly depth: number; readonly mode: BotMode }
 
 type Common = { readonly players: readonly PlayerDraft[]; readonly levelFile: string; readonly bots: BotSettings }
 

@@ -5,7 +5,12 @@ import {
   haversineKm,
   LOCAL_RADIUS_KM,
 } from "../../../../shared/src/geo.ts";
-import type { Presence } from "../../../../shared/src/protocol.ts";
+import {
+  MAX_SERVER_BOT_DEPTH,
+  MAX_SERVER_BOTS,
+  type Presence,
+  type ServerBots,
+} from "../../../../shared/src/protocol.ts";
 
 type Props = {
   readonly you: string | null;
@@ -13,7 +18,11 @@ type Props = {
   readonly players: readonly Presence[];
   readonly levels: readonly LevelEntry[];
   readonly onReady: (ready: boolean) => void;
-  readonly onStart: (levelFile: string, localOnly: boolean) => void;
+  readonly onStart: (
+    levelFile: string,
+    localOnly: boolean,
+    bots: ServerBots,
+  ) => void;
 };
 
 export function OnlineLobby({
@@ -26,6 +35,7 @@ export function OnlineLobby({
 }: Props) {
   const [levelFile, setLevelFile] = useState("");
   const [localOnly, setLocalOnly] = useState(false);
+  const [bots, setBots] = useState<ServerBots>({ count: 0, depth: 2 });
   const me = players.find((p) => p.id === you);
   const host = players[0];
   const iAmHost = host !== undefined && host.id === you;
@@ -104,10 +114,38 @@ export function OnlineLobby({
             Joueurs à moins de {LOCAL_RADIUS_KM} km de l'hôte
           </span>
         </label>
+        <label className="row">
+          <span className="muted">Bots serveur</span>
+          <select
+            value={bots.count}
+            onChange={(e) => setBots({ ...bots, count: Number(e.target.value) })}
+            disabled={!iAmHost}
+          >
+            {Array.from({ length: MAX_SERVER_BOTS + 1 }, (_, n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        {bots.count > 0 && (
+          <label className="row">
+            <span className="muted">Profondeur</span>
+            <input
+              type="range"
+              min={1}
+              max={MAX_SERVER_BOT_DEPTH}
+              value={bots.depth}
+              onChange={(e) => setBots({ ...bots, depth: Number(e.target.value) })}
+              disabled={!iAmHost}
+            />
+            <span>{bots.depth}</span>
+          </label>
+        )}
         {iAmHost ? (
           <button
             className="primary"
-            onClick={() => onStart(chosen, localOnly)}
+            onClick={() => onStart(chosen, localOnly, bots)}
             disabled={
               !everyoneReady || chosen === "" || (localOnly && !everyoneNear)
             }

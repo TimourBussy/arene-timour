@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { parseClientMessage } from '../../shared/src/protocol.ts'
 import { loadLevels } from './levels.ts'
+import { workerBrain } from './bots.ts'
 import { Room } from './room.ts'
 import { serveStatic } from './static.ts'
 
@@ -18,7 +19,7 @@ const rooms = new Map<string, Room>()
 function roomFor(code: string): Room {
   const existing = rooms.get(code)
   if (existing !== undefined) return existing
-  const room = new Room(code, levels)
+  const room = new Room(code, levels, { createBrain: workerBrain })
   rooms.set(code, room)
   return room
 }

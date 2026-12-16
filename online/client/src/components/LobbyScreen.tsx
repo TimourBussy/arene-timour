@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { BOT_MODES, isBotMode } from '../hooks/useBots.ts'
 import { loadLevel } from '../levels.ts'
 import { useSession } from '../state/session.ts'
 import { LevelPicker } from './LevelPicker.tsx'
@@ -56,9 +57,18 @@ export function LobbyScreen() {
           </label>
           <label className="row">
             <span className="muted">Calcul</span>
-            <select value={session.bots.mode} onChange={(e) => dispatch({ type: 'setBots', bots: { mode: e.target.value === 'main' ? 'main' : 'worker' } })}>
-              <option value="main">thread principal</option>
-              <option value="worker">Web Worker</option>
+            <select
+              value={session.bots.mode}
+              onChange={(e) => {
+                const mode = e.target.value
+                if (isBotMode(mode)) dispatch({ type: 'setBots', bots: { mode } })
+              }}
+            >
+              {Object.entries(BOT_MODES).map(([mode, label]) => (
+                <option key={mode} value={mode}>
+                  {label}
+                </option>
+              ))}
             </select>
           </label>
         </div>

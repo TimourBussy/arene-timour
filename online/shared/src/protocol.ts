@@ -35,9 +35,29 @@ export type ClientMessage =
       readonly type: "start";
       readonly levelFile: string;
       readonly localOnly?: boolean;
+      readonly bots?: ServerBots;
     }
   | { readonly type: "turn"; readonly direction: Direction }
   | { readonly type: "position"; readonly position: GeoPosition };
+
+/** Les bots qu'une salle ajoute à la partie, calculés par le serveur. */
+export type ServerBots = { readonly count: number; readonly depth: number };
+export const MAX_SERVER_BOTS = 6;
+export const MAX_SERVER_BOT_DEPTH = 6;
+
+function isServerBots(value: unknown): value is ServerBots {
+  return (
+    isRecord(value) &&
+    typeof value.count === "number" &&
+    Number.isInteger(value.count) &&
+    value.count >= 0 &&
+    value.count <= MAX_SERVER_BOTS &&
+    typeof value.depth === "number" &&
+    Number.isInteger(value.depth) &&
+    value.depth >= 1 &&
+    value.depth <= MAX_SERVER_BOT_DEPTH
+  );
+}
 
 /** Valide strictement : c'est l'entrée du serveur, on ne fait confiance à rien. */
 export function parseClientMessage(raw: string): ClientMessage | null {
@@ -84,17 +104,20 @@ export function parseClientMessage(raw: string): ClientMessage | null {
         data.y <= 1
         ? { type: "cursor", x: data.x, y: data.y }
         : null;
-    case "start":
+    case "start": {
       if (typeof data.levelFile !== "string") return null;
-      if (data.localOnly === undefined)
-        return { type: "start", levelFile: data.levelFile };
-      return typeof data.localOnly === "boolean"
-        ? {
-            type: "start",
-            levelFile: data.levelFile,
-            localOnly: data.localOnly,
-          }
-        : null;
+      if (data.localOnly !== undefined && typeof data.localOnly !== "boolean")
+        return null;
+      if (data.bots !== undefined && !isServerBots(data.bots)) return null;
+      return {
+        type: "start",
+        levelFile: data.levelFile,
+        ...(data.localOnly !== undefined && { localOnly: data.localOnly }),
+        ...(data.bots !== undefined && {
+          bots: { count: data.bots.count, depth: data.bots.depth },
+        }),
+      };
+    }
     case "turn":
       return isDirection(data.direction)
         ? { type: "turn", direction: data.direction }

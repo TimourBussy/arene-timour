@@ -10,7 +10,8 @@
     "build": "npm run build -w client",
     "start": "npm start -w server",
     "test": "vitest run",
-    "typecheck": "tsc -p shared && tsc -p server && tsc -p client"
+    "typecheck": "tsc -p shared && tsc -p server && tsc -p client && tsc -p scripts",
+    "bench:bots": "node scripts/bench-bots.ts"
   },
   "devDependencies": {
     "typescript": "~6.0.2",

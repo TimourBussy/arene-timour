@@ -83,3 +83,111 @@ export function chooseAll(state: GameState, botIds: readonly string[], depth: nu
   }
   return result
 }
+
+// ----- Version grille (bonus S11) ------------------------------------------------------------
+// Les mêmes décisions que ci-dessus, mais sur une grille d'octets plutôt que sur un GameState :
+//   - isFree devient une lecture de tableau (O(1)) au lieu de parcourir murs et traces (O(n)) ;
+//   - avancer d'une case = marquer une case, puis la démarquer au retour (aucune copie d'état) ;
+//   - la grille est un Uint8Array : son ArrayBuffer se *transfère* à un worker au lieu d'être copié.
+
+/** La grille des cases bloquées : 1 octet par case (index y * width + x), 1 = mur ou trace. */
+export type Board = { readonly width: number; readonly height: number; readonly cells: Uint8Array }
+
+/** Ce qu'un bot doit savoir de lui-même : sa tête et sa direction. */
+export type BotView = { readonly id: string; readonly head: Point; readonly direction: Direction }
+
+const DX: Readonly<Record<Direction, number>> = { up: 0, down: 0, left: -1, right: 1 }
+const DY: Readonly<Record<Direction, number>> = { up: -1, down: 1, left: 0, right: 0 }
+
+/** Construit la grille d'un état : murs et traces de tous les joueurs (vivants ou morts, comme isFree). */
+export function toBoard(state: GameState): Board {
+  const { width, height, walls } = state.level
+  const cells = new Uint8Array(width * height)
+  const mark = (p: Point): void => {
+    if (p.x >= 0 && p.y >= 0 && p.x < width && p.y < height) cells[p.y * width + p.x] = 1
+  }
+  walls.forEach(mark)
+  for (const player of state.players) player.trail.forEach(mark)
+  return { width, height, cells }
+}
+
+/** Les bots vivants d'un état, sous la forme attendue par chooseAllOnBoard. */
+export function botViews(state: GameState, botIds: readonly string[]): BotView[] {
+  return state.players
+    .filter((p) => p.alive && botIds.includes(p.id))
+    .map((p) => ({ id: p.id, head: p.trail[0], direction: p.direction }))
+}
+
+function freeOnBoard(board: Board, x: number, y: number): boolean {
+  return x >= 0 && y >= 0 && x < board.width && y < board.height && board.cells[y * board.width + x] === 0
+}
+
+/** reachableArea, sur la grille : même parcours en largeur, même ordre, même plafond. */
+export function reachableAreaOnBoard(board: Board, x: number, y: number, limit = 400): number {
+  if (!freeOnBoard(board, x, y)) return 0
+  const { width } = board
+  const seen = new Uint8Array(board.cells.length)
+  const queue = new Int32Array(board.cells.length)
+  let head = 0
+  let tail = 0
+  let count = 1
+  seen[y * width + x] = 1
+  queue[tail++] = y * width + x
+  while (head < tail && count < limit) {
+    const k = queue[head++]
+    const px = k % width
+    const py = (k - px) / width
+    for (const d of DIRECTIONS) {
+      const nx = px + DX[d]
+      const ny = py + DY[d]
+      if (!freeOnBoard(board, nx, ny)) continue
+      const nk = ny * width + nx
+      if (seen[nk] === 1) continue
+      seen[nk] = 1
+      count++
+      queue[tail++] = nk
+    }
+  }
+  return count
+}
+
+/** evaluate, sur la grille : on marque la case visitée, on explore, on la libère en remontant. */
+export function evaluateOnBoard(board: Board, x: number, y: number, direction: Direction, depth: number): number {
+  const nx = x + DX[direction]
+  const ny = y + DY[direction]
+  if (!freeOnBoard(board, nx, ny)) return 0
+  if (depth <= 1) return reachableAreaOnBoard(board, nx, ny)
+  const k = ny * board.width + nx
+  board.cells[k] = 1
+  let best = 0
+  for (const d of DIRECTIONS) {
+    if (d === opposite(direction)) continue
+    best = Math.max(best, evaluateOnBoard(board, nx, ny, d, depth - 1))
+  }
+  board.cells[k] = 0
+  return best
+}
+
+/** chooseDirection, sur la grille. La grille est modifiée pendant le calcul, puis rendue intacte. */
+export function chooseOnBoard(board: Board, bot: BotView, targets: readonly Point[], depth = 2): Direction {
+  const { x, y } = bot.head
+  const scored = DIRECTIONS.filter((d) => d !== opposite(bot.direction)).map((direction) => {
+    const next = { x: x + DX[direction], y: y + DY[direction] }
+    return {
+      direction,
+      next,
+      space: evaluateOnBoard(board, x, y, direction, depth),
+      distance: targets.length === 0 ? 0 : Math.min(...targets.map((t) => Math.abs(t.x - next.x) + Math.abs(t.y - next.y))),
+    }
+  })
+  scored.sort((a, b) => b.space - a.space || a.distance - b.distance)
+  const eating = scored.find((s) => s.space > 0 && targets.some((t) => samePoint(t, s.next)))
+  return (eating ?? scored[0]).direction
+}
+
+/** chooseAll, sur la grille. */
+export function chooseAllOnBoard(board: Board, bots: readonly BotView[], targets: readonly Point[], depth: number): Record<string, Direction> {
+  const result: Record<string, Direction> = {}
+  for (const bot of bots) result[bot.id] = chooseOnBoard(board, bot, targets, depth)
+  return result
+}

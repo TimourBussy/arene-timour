@@ -18,7 +18,11 @@ import type {
   ServerMessage,
 } from "../../shared/src/protocol.ts";
 import { haversineKm, LOCAL_RADIUS_KM } from "../../shared/src/geo.ts";
+import { botViews, toBoard } from "../../shared/src/engine/bots.ts";
+import { inlineBrain, type BotBrain } from "./bots.ts";
 import type { LevelStore } from "./levels.ts";
+
+const BOT_COLORS = ["#9aa3b8", "#7c86a3", "#5f6a8a", "#8fa0c8", "#b3bdd6", "#6b7aa8"];
 
 /** Ce qu'une salle a besoin de savoir d'une connexion : lui envoyer du texte. */
 export type Outbox = { readonly send: (data: string) => void };
@@ -37,6 +41,8 @@ export type RoomOptions = {
   readonly tickMs?: number;
   readonly random?: () => number;
   readonly now?: () => number;
+  /** Fabrique le cerveau des bots, à la première partie qui en a. Par défaut : dans ce thread. */
+  readonly createBrain?: () => BotBrain;
 };
 
 let nextMemberId = 1;
@@ -51,6 +57,14 @@ export class Room {
   private state: GameState | null = null;
   private inputs: Record<string, Direction> = {};
   private timer: ReturnType<typeof setInterval> | null = null;
+  private readonly createBrain: () => BotBrain;
+  private brain: BotBrain | null = null;
+  private botIds: string[] = [];
+  private botDepth = 2;
+  /** Numéro de partie : une réponse de bots d'une partie précédente est ignorée. */
+  private game = 0;
+  /** Un calcul de bots est en cours : on n'en empile pas un second (sinon le retard grandit sans fin). */
+  private thinking = false;
 
   constructor(code: string, levels: LevelStore, options: RoomOptions = {}) {
     this.code = code;
@@ -58,6 +72,7 @@ export class Room {
     this.tickMs = options.tickMs ?? 120;
     this.random = options.random ?? Math.random;
     this.now = options.now ?? Date.now;
+    this.createBrain = options.createBrain ?? inlineBrain;
   }
 
   get size(): number {
@@ -91,7 +106,11 @@ export class Room {
   leave(id: string): void {
     if (!this.members.delete(id)) return;
     this.broadcastPresence();
-    if (this.members.size === 0) this.stopGame();
+    if (this.members.size === 0) {
+      this.stopGame();
+      this.brain?.terminate();
+      this.brain = null;
+    }
   }
 
   /** Point d'entrée de tout message client déjà validé par parseClientMessage. */
@@ -135,7 +154,7 @@ export class Room {
           if (far !== null)
             return this.sendTo(id, { type: "error", message: far });
         }
-        return this.startGame(message.levelFile);
+        return this.startGame(message.levelFile, message.bots?.count ?? 0, message.bots?.depth ?? 2);
       case "turn":
         this.inputs[id] = message.direction;
         return;
@@ -160,7 +179,7 @@ export class Room {
     return null;
   }
 
-  private startGame(levelFile: string): void {
+  private startGame(levelFile: string, botCount: number, botDepth: number): void {
     const level = this.levels.get(levelFile);
     if (level === undefined)
       return this.broadcast({
@@ -169,16 +188,49 @@ export class Room {
       });
     this.stopGame();
 
-    const setups: PlayerSetup[] = [...this.members.values()].map(
-      ({ id, name, color }) => ({ id, name, color }),
-    );
+    const bots: PlayerSetup[] = Array.from({ length: botCount }, (_, i) => ({
+      id: `bot${i + 1}`,
+      name: `Bot ${i + 1}`,
+      color: BOT_COLORS[i % BOT_COLORS.length],
+    }));
+    const setups: PlayerSetup[] = [
+      ...[...this.members.values()].map(({ id, name, color }) => ({ id, name, color })),
+      ...bots,
+    ];
+    this.botIds = bots.map((b) => b.id);
+    this.botDepth = botDepth;
+    this.game += 1;
+    this.thinking = false;
     this.state = withTargets(
       { ...createState(level, setups), status: "running" },
       this.random,
     );
     this.inputs = {};
     this.broadcast({ type: "state", state: this.state });
+    this.askBots();
     this.timer = setInterval(() => this.tick(), this.tickMs);
+  }
+
+  /** Demande au cerveau les directions des bots pour le prochain tick, sans bloquer la salle. */
+  private askBots(): void {
+    const state = this.state;
+    if (state === null || state.status !== "running" || this.botIds.length === 0 || this.thinking) return;
+    this.brain ??= this.createBrain();
+    const game = this.game;
+    this.thinking = true;
+    this.brain
+      .choose({ board: toBoard(state), bots: botViews(state, this.botIds), targets: state.targets, depth: this.botDepth })
+      .then((directions) => {
+        if (game === this.game) Object.assign(this.inputs, directions);
+      })
+      .catch((error: unknown) => {
+        console.error(`[${this.code}] bots :`, error);
+        this.brain?.terminate();
+        this.brain = null; // un nouveau cerveau sera créé au prochain tick
+      })
+      .finally(() => {
+        if (game === this.game) this.thinking = false;
+      });
   }
 
   /** Un tick serveur : mêmes règles que le client solo, mais c'est ici que l'état fait foi. */
@@ -187,6 +239,7 @@ export class Room {
     this.state = step(this.state, this.inputs, this.random);
     this.inputs = {};
     this.broadcast({ type: "state", state: this.state });
+    this.askBots();
     if (this.state.status === "over") {
       this.broadcast({ type: "over", state: this.state });
       this.stopGame();

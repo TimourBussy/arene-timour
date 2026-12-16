@@ -186,3 +186,63 @@ describe("Room · partie locale", () => {
     expect(r.snapshot?.status).toBe("running");
   });
 });
+
+describe("Room · server bots", () => {
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  function soloWithBots(count: number) {
+    const r = room();
+    const a = outbox();
+    const idA = r.join("Ada", "#ff0000", a);
+    r.handle(idA, { type: "ready", ready: true });
+    r.handle(idA, {
+      type: "start",
+      levelFile: "test.json",
+      bots: { count, depth: 2 },
+    });
+    return { r, a };
+  }
+
+  it("adds the bots as players of the game", () => {
+    const { r } = soloWithBots(1);
+    expect(r.snapshot?.players.map((p) => p.id)).toEqual([
+      expect.stringMatching(/^m/),
+      "bot1",
+    ]);
+  });
+
+  it("steers the bots: still alive after 12 ticks on an 8×6 grid, having turned", async () => {
+    // Le bot part de (6,4) vers la gauche : sans virage, il heurterait le bord en 7 ticks.
+    const { r } = soloWithBots(1);
+    const directions = new Set<string>();
+    for (let i = 0; i < 12; i++) {
+      await flush(); // laisse le cerveau répondre avant le tick
+      r.tick();
+      const bot = r.snapshot?.players.find((p) => p.id === "bot1");
+      if (bot !== undefined) directions.add(bot.direction);
+    }
+    const bot = r.snapshot?.players.find((p) => p.id === "bot1");
+    expect(bot?.alive).toBe(true);
+    expect(directions.size).toBeGreaterThan(1);
+  });
+
+  it("ignores the answer of a previous game", async () => {
+    const slow: { resolve?: (d: Record<string, "up">) => void } = {};
+    const r = new Room("test", levelStoreFrom({ "test.json": level }), {
+      random: () => 0.5,
+      createBrain: () => ({
+        choose: () => new Promise((resolve) => (slow.resolve = resolve)),
+        terminate: () => {},
+      }),
+    });
+    const idA = r.join("Ada", "#ff0000", outbox());
+    r.handle(idA, { type: "ready", ready: true });
+    r.handle(idA, { type: "start", levelFile: "test.json", bots: { count: 1, depth: 1 } });
+    const first = slow.resolve;
+    r.handle(idA, { type: "start", levelFile: "test.json", bots: { count: 1, depth: 1 } });
+    first?.({ bot1: "up" }); // réponse de la première partie, arrivée trop tard
+    await flush();
+    r.tick();
+    expect(r.snapshot?.players.find((p) => p.id === "bot1")?.direction).toBe("left");
+  });
+});

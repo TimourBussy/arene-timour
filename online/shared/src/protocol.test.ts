@@ -60,6 +60,29 @@ describe("parseClientMessage", () => {
       ),
     ).toBeNull();
   });
+  it("accept server bots only as bounded integers", () => {
+    expect(
+      parseClientMessage(
+        '{"type":"start","levelFile":"a.json","bots":{"count":2,"depth":3}}',
+      ),
+    ).toEqual({
+      type: "start",
+      levelFile: "a.json",
+      bots: { count: 2, depth: 3 },
+    });
+    for (const bots of [
+      '{"count":99,"depth":3}',
+      '{"count":1,"depth":40}',
+      '{"count":1.5,"depth":2}',
+      '"two"',
+    ]) {
+      expect(
+        parseClientMessage(
+          `{"type":"start","levelFile":"a.json","bots":${bots}}`,
+        ),
+      ).toBeNull();
+    }
+  });
 });
 
 describe("parseServerMessage", () => {

@@ -56,7 +56,7 @@ export function OnlineScreen() {
               players={online.players}
               levels={online.levels}
               onReady={(ready) => send({ type: 'ready', ready })}
-              onStart={(levelFile, localOnly) => send({ type: 'start', levelFile, localOnly })}
+              onStart={(levelFile, localOnly, bots) => send({ type: 'start', levelFile, localOnly, bots })}
             />
           </Cursors>
           <Chat lines={online.chat} you={online.you} onSend={(text) => send({ type: 'chat', text })} />

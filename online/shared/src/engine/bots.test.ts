@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { chooseDirection, reachableArea } from './bots.ts'
-import { createState } from './rules.ts'
+import { botViews, chooseAll, chooseAllOnBoard, chooseDirection, reachableArea, reachableAreaOnBoard, toBoard } from './bots.ts'
+import { createState, step, withTargets } from './rules.ts'
 import type { GameState, Level } from './types.ts'
 
 const level: Level = {
@@ -57,5 +57,60 @@ describe('chooseDirection', () => {
     }
     const state: GameState = { ...createState(trap, [{ id: 'bot', name: 'Bot', color: '#888' }]), status: 'running' }
     expect(chooseDirection(state, 'bot', 3)).not.toBe('left')
+  })
+})
+
+describe('version grille', () => {
+  // Un générateur pseudo-aléatoire reproductible, pour des parties de test identiques à chaque run.
+  function lcg(seed: number): () => number {
+    let s = seed
+    return () => ((s = (s * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32)
+  }
+
+  const arena: Level = {
+    name: 'arena',
+    width: 16,
+    height: 12,
+    walls: [
+      ...Array.from({ length: 16 }, (_, x) => [{ x, y: 0 }, { x, y: 11 }]).flat(),
+      ...Array.from({ length: 10 }, (_, i) => [{ x: 0, y: i + 1 }, { x: 15, y: i + 1 }]).flat(),
+      { x: 7, y: 4 }, { x: 7, y: 5 }, { x: 7, y: 6 }, { x: 8, y: 6 },
+    ],
+    spawns: [
+      { x: 2, y: 2, direction: 'right' },
+      { x: 13, y: 9, direction: 'left' },
+      { x: 2, y: 9, direction: 'up' },
+    ],
+  }
+
+  it('toBoard marque murs et traces', () => {
+    const state = running()
+    const board = toBoard(state)
+    expect(board.cells[0 * 8 + 4]).toBe(1) // mur (4,0)
+    expect(board.cells[2 * 8 + 3]).toBe(1) // tête du bot (3,2)
+    expect(board.cells[0]).toBe(0)
+  })
+
+  it('reachableAreaOnBoard donne le même nombre que reachableArea', () => {
+    const state = running()
+    expect(reachableAreaOnBoard(toBoard(state), 0, 0)).toBe(reachableArea(state, { x: 0, y: 0 }))
+    expect(reachableAreaOnBoard(toBoard(state), 4, 0)).toBe(0)
+  })
+
+  it('prend exactement les mêmes décisions que la version GameState, tick après tick', () => {
+    const ids = ['a', 'b', 'c']
+    const setups = ids.map((id) => ({ id, name: id, color: '#888' }))
+    for (const depth of [1, 2, 3, 4]) {
+      const random = lcg(depth)
+      let state: GameState = withTargets({ ...createState(arena, setups), status: 'running' }, random)
+      for (let t = 0; t < 60 && state.status === 'running'; t++) {
+        const reference = chooseAll(state, ids, depth)
+        const board = toBoard(state)
+        const before = board.cells.slice()
+        expect(chooseAllOnBoard(board, botViews(state, ids), state.targets, depth)).toEqual(reference)
+        expect(board.cells).toEqual(before) // la grille est rendue intacte
+        state = step(state, reference, random)
+      }
+    }
   })
 })
