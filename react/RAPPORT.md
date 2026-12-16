@@ -18,6 +18,7 @@ J'ai fait le choix de prolonger le jeu snake. Ce prolongement ajoute de nombreux
 - Poison : 2 nourritures à chaque fois, une de la couleur choisie et une en gris. La bonne rapporte 1 point. La grise ne rapporte rien et empoisonne le serpent pendant 1 seconde : il devient gris et se déplace tout seul, au hasard, en changeant de direction à chaque case. Si la direction tirée est dans un mur, il longe le mur.
 - Ghost : 2 nourritures à la fois, la n (mangeable) et la n + 1 (en opacité réduite, pas encore mangeable). Manger la n rend la n + 1 mangeable et inverse chaque case du corps (hors tête) : les cases pleines deviennent fantômes (opacité réduite, traversables) et inversement. Chaque tick, une case fantôme redevient pleine, de la tête vers la queue.
 - Flags : après chaque fruit avalé, un drapeau rouge apparaît, entouré d'un rayon de 3x3 en pointillés. Poser la tête sur le drapeau tue immédiatement. Entrer dans le rayon déclenche un compte à rebours de 4 ticks : si la tête y est encore au 4e tick, c'est perdu. Si on en sort avant, le drapeau disparaît.
+- Statue : à chaque fruit mangé, la forme du corps (hors tête) se fige en statue, un obstacle solide. Le serpent peut en sortir, mais s'il la percute ensuite, c'est perdu. Elle casse après un nombre de fruits tiré au hasard (au moins 2), et se fissure quand il ne reste plus qu'un fruit avant la rupture.
 
 ## 2. Architecture
 

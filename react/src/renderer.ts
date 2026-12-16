@@ -18,6 +18,7 @@ const COLORS = {
   grid: "#1b2236",
   wall: "#3b4664",
   lockRing: "#262e44",
+  crack: "#151b2b",
   key: "#ffd166",
   hole: "#222b42",
   holeBorder: "#3a4560",
@@ -114,6 +115,29 @@ export function createRenderer(
 
     [...level.walls, ...state.bricks].forEach((w) => rect(w, COLORS.wall, 0));
 
+    const inStatue = (p: Point) =>
+      state.statues.some((statue) =>
+        statue.cells.some((c) => c.x === p.x && c.y === p.y),
+      );
+    state.statues.forEach((statue) => {
+      statue.cells.forEach((c) => {
+        rect(c, COLORS.wall, 0);
+        if (statue.remaining !== 1) return;
+        context.strokeStyle = COLORS.crack;
+        context.lineWidth = Math.max(1.5, cell * 0.08);
+        screenPositions(c).forEach(({ x, y }) => {
+          context.beginPath();
+          context.moveTo(x + cell * 0.2, y + cell * 0.1);
+          context.lineTo(x + cell * 0.45, y + cell * 0.45);
+          context.lineTo(x + cell * 0.3, y + cell * 0.65);
+          context.lineTo(x + cell * 0.55, y + cell * 0.9);
+          context.moveTo(x + cell * 0.45, y + cell * 0.45);
+          context.lineTo(x + cell * 0.85, y + cell * 0.35);
+          context.stroke();
+        });
+      });
+    });
+
     const ring = (p: Point, color: string, radius: number): void => {
       context.strokeStyle = color;
       context.lineWidth = Math.max(2, cell * 0.12);
@@ -204,6 +228,7 @@ export function createRenderer(
       context.globalAlpha = alpha;
       player.trail.forEach((p, i) => {
         if (!isSolidSegment(state.mode, player, i)) return;
+        if (inStatue(p)) return;
         context.globalAlpha = isGhostSegment(player, i)
           ? alpha * GHOST_ALPHA
           : alpha;

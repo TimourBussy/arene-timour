@@ -2,6 +2,8 @@ import {
   BASE_LENGTH,
   FLAG_TICKS,
   POISON_TICKS,
+  STATUE_MAX_FRUITS,
+  STATUE_MIN_FRUITS,
   REVERSE_PAUSE_TICKS,
   TARGET_COUNT,
   type Direction,
@@ -14,6 +16,7 @@ import {
   type PlayerSetup,
   type Point,
   type Spawn,
+  type Statue,
 } from "./types.ts";
 
 const DIRECTIONS: readonly Direction[] = ["up", "down", "left", "right"];
@@ -144,6 +147,8 @@ export function isFree(state: GameState, p: Point): boolean {
   if (state.locks.some((lock) => samePoint(lock, p))) return false;
   if (state.boxes.some((box) => samePoint(box, p))) return false;
   if (state.flags.some((flag) => samePoint(flag, p))) return false;
+  if (state.statues.some((statue) => statue.cells.some((c) => samePoint(c, p))))
+    return false;
   return !state.players.some((player) =>
     [...solidSegments(state.mode, player), ...mirroredTrail(state, player)].some(
       (segment) => samePoint(segment, p),
@@ -174,8 +179,45 @@ export function freeCells(state: GameState): Point[] {
     );
 }
 
+export function reachableCells(state: GameState): Point[] {
+  const key = (p: Point) => `${p.x},${p.y}`;
+  const seen = new Set<string>();
+  const queue: Point[] = state.players
+    .filter((player) => player.alive)
+    .map((player) => player.trail[0]);
+  queue.forEach((p) => seen.add(key(p)));
+  const reached: Point[] = [];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    DIRECTIONS.forEach((d) => {
+      const next = stepFrom(state, current, d);
+      if (seen.has(key(next)) || !isFree(state, next)) return;
+      seen.add(key(next));
+      reached.push(next);
+      queue.push(next);
+    });
+  }
+  return reached;
+}
+
+export function openCells(state: GameState): Point[] {
+  const free = freeCells(state);
+  const reachable = new Set(reachableCells(state).map((p) => `${p.x},${p.y}`));
+  const isReachable = (p: Point) => reachable.has(`${p.x},${p.y}`);
+  const openness = (p: Point) =>
+    DIRECTIONS.filter((d) => isFree(state, stepFrom(state, p, d))).length;
+  const reachableFree = free.filter(isReachable);
+  const candidates = [
+    reachableFree.filter((p) => openness(p) >= 3),
+    reachableFree.filter((p) => openness(p) >= 2),
+    reachableFree,
+    free,
+  ];
+  return candidates.find((cells) => cells.length > 0) ?? [];
+}
+
 export function spawnTarget(state: GameState, random: () => number): GameState {
-  const cells = freeCells(state);
+  const cells = state.mode === "statue" ? openCells(state) : freeCells(state);
   if (cells.length === 0) return state;
   const cell = cells[Math.floor(random() * cells.length)];
   return { ...state, targets: [...state.targets, cell] };
@@ -350,6 +392,35 @@ export function tickFlags(state: GameState): GameState {
     doomed.has(player.id) ? { ...player, alive: false } : player,
   );
   return { ...state, flags, players };
+}
+
+export function updateStatues(
+  state: GameState,
+  before: GameState,
+  random: () => number,
+): GameState {
+  const eaters = state.players.filter(
+    (player, i) => player.alive && player.score > before.players[i].score,
+  );
+  const eaten = state.players.reduce(
+    (total, p, i) => total + p.score - before.players[i].score,
+    0,
+  );
+  if (eaten === 0) return state;
+  const aged = state.statues
+    .map((statue) => ({ ...statue, remaining: statue.remaining - eaten }))
+    .filter((statue) => statue.remaining > 0);
+  const created = eaters
+    .map(
+      (player): Statue => ({
+        cells: player.trail.slice(1),
+        remaining:
+          STATUE_MIN_FRUITS +
+          Math.floor(random() * (STATUE_MAX_FRUITS - STATUE_MIN_FRUITS + 1)),
+      }),
+    )
+    .filter((statue) => statue.cells.length > 0);
+  return { ...state, statues: [...aged, ...created] };
 }
 
 export function movePlayer(
@@ -583,6 +654,7 @@ export function createState(
     holes: [],
     poisons: [],
     flags: [],
+    statues: [],
     mode,
     tick: 0,
     status: "idle",
@@ -688,7 +760,12 @@ export function step(
     poisons,
     tick: state.tick + 1,
   };
-  const afterMove = state.mode === "key" ? collectKeys(afterPlayers) : afterPlayers;
+  const afterMove =
+    state.mode === "key"
+      ? collectKeys(afterPlayers)
+      : state.mode === "statue"
+        ? updateStatues(afterPlayers, state, random)
+        : afterPlayers;
   const withFood = withTargets(
     state.mode === "moving" && foodMovesOnTick(afterMove.tick)
       ? moveTargets(afterMove, random)

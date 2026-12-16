@@ -7,6 +7,9 @@ import {
   foodMovesOnTick,
   collectKeys,
   freeCells,
+  openCells,
+  reachableCells,
+  updateStatues,
   inFlagZone,
   spawnFlag,
   tickFlags,
@@ -960,5 +963,104 @@ describe("mode flags", () => {
     const state = flags({ x: 1, y: 1 }, [{ x: 6, y: 5 }]);
     expect(tickFlags(state).flags).toEqual([{ x: 6, y: 5 }]);
     expect(FLAG_TICKS).toBe(4);
+  });
+});
+
+describe("mode statue", () => {
+  const open: Level = {
+    name: "ouvert",
+    width: 10,
+    height: 8,
+    walls: [],
+    spawns: [{ x: 1, y: 1, direction: "right" }],
+  };
+  const body = [
+    { x: 4, y: 2 },
+    { x: 3, y: 2 },
+    { x: 2, y: 2 },
+    { x: 1, y: 2 },
+  ];
+
+  function statue(extra: Partial<GameState> = {}): GameState {
+    const state = createState(open, [setups[0]], "statue");
+    return {
+      ...state,
+      status: "running",
+      players: [{ ...state.players[0], trail: body, direction: "right" }],
+      ...extra,
+    };
+  }
+
+  it("manger un fruit fige le corps (hors tête) en statue", () => {
+    const next = step(statue({ targets: [{ x: 5, y: 2 }] }), {}, () => 0);
+    expect(next.players[0].score).toBe(1);
+    expect(next.statues).toHaveLength(1);
+    expect(next.statues[0].cells).toEqual(body);
+    expect(next.statues[0].remaining).toBe(2);
+  });
+
+  it("le seuil de rupture est tiré entre 2 et 4 fruits", () => {
+    const next = step(statue({ targets: [{ x: 5, y: 2 }] }), {}, () => 0.99);
+    expect(next.statues[0].remaining).toBe(4);
+  });
+
+  it("le serpent peut quitter la statue, mais la percuter ensuite tue", () => {
+    const state = statue({
+      targets: [{ x: 9, y: 7 }],
+      statues: [{ cells: body.slice(1), remaining: 3 }],
+    });
+    expect(step(state, {}, () => 0.5).players[0].alive).toBe(true);
+    const blocked = { ...state, statues: [{ cells: [{ x: 5, y: 2 }], remaining: 3 }] };
+    expect(step(blocked, {}, () => 0.5).players[0].alive).toBe(false);
+  });
+
+  it("chaque fruit rapproche les statues de la rupture, jusqu'à les casser", () => {
+    const before = statue({
+      statues: [
+        { cells: [{ x: 8, y: 6 }], remaining: 2 },
+        { cells: [{ x: 8, y: 0 }], remaining: 1 },
+      ],
+    });
+    const after = {
+      ...before,
+      players: [{ ...before.players[0], trail: [{ x: 5, y: 2 }, ...body], score: 1 }],
+    };
+    const next = updateStatues(after, before, () => 0);
+    expect(next.statues).toEqual([
+      { cells: [{ x: 8, y: 6 }], remaining: 1 },
+      { cells: body, remaining: 2 },
+    ]);
+  });
+
+  it("les fruits évitent les impasses et préfèrent les zones ouvertes", () => {
+    const state = statue({
+      statues: [
+        {
+          cells: [{ x: 7, y: 0 }, { x: 8, y: 0 }, { x: 9, y: 0 }, { x: 7, y: 1 }, { x: 9, y: 1 }],
+          remaining: 3,
+        },
+      ],
+    });
+    const cells = openCells(state);
+    expect(cells.some((c) => samePoint(c, { x: 8, y: 1 }))).toBe(false);
+    expect(cells.some((c) => samePoint(c, { x: 5, y: 5 }))).toBe(true);
+  });
+
+  it("les fruits n'apparaissent que dans les zones atteignables", () => {
+    const pocket = [
+      { x: 7, y: 6 }, { x: 9, y: 6 }, { x: 8, y: 5 }, { x: 8, y: 7 },
+    ];
+    const state = statue({ statues: [{ cells: pocket, remaining: 3 }] });
+    expect(reachableCells(state).some((c) => samePoint(c, { x: 8, y: 6 }))).toBe(false);
+    expect(openCells(state).some((c) => samePoint(c, { x: 8, y: 6 }))).toBe(false);
+  });
+
+  it("si aucune case ne remplit les conditions, on accepte toutes les cases libres", () => {
+    const tiny: Level = { name: "mini", width: 3, height: 1, walls: [], spawns: [] };
+    const state: GameState = {
+      ...createState(tiny, [], "statue"),
+      status: "running",
+    };
+    expect(openCells(state)).toHaveLength(3);
   });
 });

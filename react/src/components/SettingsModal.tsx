@@ -16,6 +16,7 @@ import {
   GiCheeseWedge,
   GiWoodenCrate,
   GiPortal,
+  GiStoneBust,
   GiYinYang,
 } from "react-icons/gi";
 import type { GameMode } from "../engine/types.ts";
@@ -48,6 +49,7 @@ const modeCarouselItems: { icon: IconType; mode: GameMode }[] = [
   { icon: FaSkull, mode: "poison" },
   { icon: TbCircleDotted, mode: "ghost" },
   { icon: PiFlagPennantFill, mode: "flags" },
+  { icon: GiStoneBust, mode: "statue" },
 ];
 
 export function SettingsModal({

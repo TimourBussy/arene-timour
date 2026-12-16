@@ -45,9 +45,15 @@ export type GameMode =
   | "blocks"
   | "poison"
   | "ghost"
-  | "flags";
+  | "flags"
+  | "statue";
 
 export type Flag = Point & { readonly ticks?: number };
+
+export type Statue = {
+  readonly cells: readonly Point[];
+  readonly remaining: number;
+};
 
 export type GameState = {
   readonly level: Level;
@@ -60,6 +66,7 @@ export type GameState = {
   readonly holes: readonly Point[];
   readonly poisons: readonly Point[];
   readonly flags: readonly Flag[];
+  readonly statues: readonly Statue[];
   readonly mode: GameMode;
   readonly tick: number;
   readonly status: Status;
@@ -76,3 +83,6 @@ export const REVERSE_PAUSE_TICKS = 0.1;
 export const POISON_TICKS = 8;
 
 export const FLAG_TICKS = 4;
+
+export const STATUE_MIN_FRUITS = 2;
+export const STATUE_MAX_FRUITS = 4;
