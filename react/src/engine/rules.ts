@@ -1,9 +1,11 @@
 import {
   BASE_LENGTH,
+  FLAG_TICKS,
   POISON_TICKS,
   REVERSE_PAUSE_TICKS,
   TARGET_COUNT,
   type Direction,
+  type Flag,
   type GameMode,
   type GameState,
   type Inputs,
@@ -141,6 +143,7 @@ export function isFree(state: GameState, p: Point): boolean {
   if (state.bricks.some((brick) => samePoint(brick, p))) return false;
   if (state.locks.some((lock) => samePoint(lock, p))) return false;
   if (state.boxes.some((box) => samePoint(box, p))) return false;
+  if (state.flags.some((flag) => samePoint(flag, p))) return false;
   return !state.players.some((player) =>
     [...solidSegments(state.mode, player), ...mirroredTrail(state, player)].some(
       (segment) => samePoint(segment, p),
@@ -305,6 +308,48 @@ export function spawnPoison(state: GameState, random: () => number): GameState {
   if (cells.length === 0) return state;
   const cell = cells[Math.floor(random() * cells.length)];
   return { ...state, poisons: [...state.poisons, cell] };
+}
+
+export function inFlagZone(flag: Point, p: Point): boolean {
+  return Math.abs(flag.x - p.x) <= 1 && Math.abs(flag.y - p.y) <= 1;
+}
+
+export function spawnFlag(state: GameState, random: () => number): GameState {
+  const chebyshev = (a: Point, b: Point) =>
+    Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  const segments = state.players.flatMap((player) => [
+    ...player.trail,
+    ...mirroredTrail(state, player),
+  ]);
+  const cells = freeCells(state).filter(
+    (c) =>
+      !segments.some((s) => inFlagZone(c, s)) &&
+      !state.level.spawns.some((s) => inFlagZone(c, s)) &&
+      !state.flags.some((f) => chebyshev(f, c) < 3) &&
+      !state.players.some(
+        (player) => player.alive && chebyshev(player.trail[0], c) < 4,
+      ),
+  );
+  if (cells.length === 0) return state;
+  const cell = cells[Math.floor(random() * cells.length)];
+  return { ...state, flags: [...state.flags, cell] };
+}
+
+export function tickFlags(state: GameState): GameState {
+  const doomed = new Set<string>();
+  const flags = state.flags.flatMap((flag): Flag[] => {
+    const inside = state.players.filter(
+      (player) => player.alive && inFlagZone(flag, player.trail[0]),
+    );
+    if (inside.length === 0) return flag.ticks === undefined ? [flag] : [];
+    const ticks = (flag.ticks ?? 0) + 1;
+    if (ticks >= FLAG_TICKS) inside.forEach((player) => doomed.add(player.id));
+    return [{ ...flag, ticks }];
+  });
+  const players = state.players.map((player) =>
+    doomed.has(player.id) ? { ...player, alive: false } : player,
+  );
+  return { ...state, flags, players };
 }
 
 export function movePlayer(
@@ -537,6 +582,7 @@ export function createState(
     boxes: [],
     holes: [],
     poisons: [],
+    flags: [],
     mode,
     tick: 0,
     status: "idle",
@@ -643,7 +689,7 @@ export function step(
     tick: state.tick + 1,
   };
   const afterMove = state.mode === "key" ? collectKeys(afterPlayers) : afterPlayers;
-  const next = withTargets(
+  const withFood = withTargets(
     state.mode === "moving" && foodMovesOnTick(afterMove.tick)
       ? moveTargets(afterMove, random)
       : afterMove,
@@ -651,6 +697,16 @@ export function step(
     targetCountForMode(state.mode),
   );
 
-  const status = players.some((p) => p.alive) ? "running" : "over";
+  let next = withFood;
+  if (state.mode === "flags") {
+    next = tickFlags(next);
+    const eaten = players.reduce(
+      (total, p, i) => total + p.score - state.players[i].score,
+      0,
+    );
+    for (let i = 0; i < eaten; i++) next = spawnFlag(next, random);
+  }
+
+  const status = next.players.some((p) => p.alive) ? "running" : "over";
   return { ...next, status };
 }

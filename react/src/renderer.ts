@@ -11,6 +11,8 @@ export const DEFAULT_FOOD_COLOR = "#ffd166";
 
 const GHOST_ALPHA = 0.35;
 
+const FLAG_COLOR = "#e63946";
+
 const COLORS = {
   background: "#141a2a",
   grid: "#1b2236",
@@ -137,6 +139,36 @@ export function createRenderer(
       );
     });
     state.boxes.forEach((box) => rect(box, getFoodColor(), 1));
+
+    state.flags.forEach((flag) => {
+      screenPositions(flag).forEach(({ x, y }) => {
+        const left = x - cell;
+        const top = y - cell;
+        if (flag.ticks !== undefined) {
+          context.globalAlpha = 0.18;
+          context.fillStyle = FLAG_COLOR;
+          context.fillRect(left, top, cell * 3, cell * 3);
+          context.globalAlpha = 1;
+        }
+        context.strokeStyle = FLAG_COLOR;
+        context.lineWidth = 2;
+        context.setLineDash([cell * 0.2, cell * 0.15]);
+        context.strokeRect(left + 1, top + 1, cell * 3 - 2, cell * 3 - 2);
+        context.setLineDash([]);
+
+        const size = cell * 0.9;
+        const scale = size / 256;
+        context.save();
+        context.translate(x + (cell - size) / 2, y + (cell - size) / 2);
+        context.scale(scale, scale);
+        context.fillStyle = FLAG_COLOR;
+        // Tracé de l'icône PiFlagPennantFill (react-icons/pi), viewBox 0 0 256 256.
+        context.fill(new Path2D(
+          "M248,104a8,8,0,0,1-5.37,7.56L64,173.69V216a8,8,0,0,1-16,0V40a8,8,0,0,1,10.63-7.56l184,64A8,8,0,0,1,248,104Z",
+        ));
+        context.restore();
+      });
+    });
 
     const poisonColor = grayscale(getFoodColor());
     const food = (points: readonly Point[], color: string): void => {

@@ -7,6 +7,9 @@ import {
   foodMovesOnTick,
   collectKeys,
   freeCells,
+  inFlagZone,
+  spawnFlag,
+  tickFlags,
   nextGhost,
   poisonedDirection,
   spawnBoxAndHole,
@@ -25,6 +28,7 @@ import {
 } from "./rules.ts";
 import {
   BASE_LENGTH,
+  FLAG_TICKS,
   POISON_TICKS,
   REVERSE_PAUSE_TICKS,
   type GameState,
@@ -99,7 +103,6 @@ describe("isFree", () => {
 describe("freeCells", () => {
   it("compte les cases libres et exclut les cibles", () => {
     const state: GameState = { ...running(), targets: [{ x: 0, y: 0 }] };
-    // 30 cases - 1 mur - 2 joueurs - 1 cible
     expect(freeCells(state)).toHaveLength(26);
   });
 });
@@ -192,12 +195,12 @@ describe("movePlayer", () => {
   });
   it("meurt en touchant un mur", () => {
     const state = running();
-    const first = movePlayer(state, state.players[0], "down"); // (1,2)
+    const first = movePlayer(state, state.players[0], "down");
     const withFirst: GameState = {
       ...state,
       players: [first, state.players[1]],
     };
-    const second = movePlayer(withFirst, first, "right"); // (2,2) = mur
+    const second = movePlayer(withFirst, first, "right");
     expect(second.alive).toBe(false);
   });
   it("dies when moving into the fading portal trail", () => {
@@ -406,7 +409,6 @@ describe("mode défilement", () => {
 
   it("place la tête au plus près du centre, le corps à gauche, tournée vers la droite", () => {
     const player = scrolling().players[0];
-    // Le centre (5,4) est un mur : la case libre la plus proche avec de la place devant.
     expect(player.direction).toBe("right");
     expect(player.trail).toHaveLength(BASE_LENGTH);
     const [head] = player.trail;
@@ -462,7 +464,6 @@ describe("mode reverse", () => {
       { x: 3, y: 1 },
       { x: 4, y: 1 },
     ]);
-    // L'ancienne queue montait (1,2) → (1,1) : la nouvelle tête repart vers le bas.
     expect(moved.direction).toBe("down");
     expect(moved.frozen).toBe(REVERSE_PAUSE_TICKS);
   });
@@ -578,7 +579,6 @@ describe("mode yinyang", () => {
   });
 
   it("perd quand le serpent rentre dans son reflet", () => {
-    // Serpent (4,2)←(4,3) qui monte ; son reflet occupe (3,3) et (3,2).
     const state = yinyang([{ x: 4, y: 2 }, { x: 4, y: 3 }], "up");
     expect(movePlayer(state, state.players[0], "left").alive).toBe(false);
     expect(movePlayer(state, state.players[0], "right").alive).toBe(true);
@@ -590,7 +590,6 @@ describe("mode yinyang", () => {
       ...yinyang([{ x: 2, y: 1 }]),
       level: walled,
     };
-    // La tête va en (3,1), son reflet en (4,4) : un mur.
     expect(movePlayer(state, state.players[0], undefined).alive).toBe(false);
   });
 
@@ -803,7 +802,6 @@ describe("mode poison", () => {
 
   it("si la direction tirée est bloquée, il longe le mur en continuant tout droit", () => {
     const state = poison([], []);
-    // Il va vers la droite contre le mur du haut : tirer "up" est bloqué.
     const player = { ...state.players[0], trail: [{ x: 3, y: 0 }], direction: "right" as const };
     const withPlayer = { ...state, players: [player] };
     expect(poisonedDirection(withPlayer, player, () => 0)).toBe("right");
@@ -880,5 +878,87 @@ describe("mode ghost", () => {
     const solid = ghostMode([], [false, false, true, true]);
     expect(isFree(solid, { x: 3, y: 2 })).toBe(false);
     expect(isFree(solid, { x: 2, y: 2 })).toBe(true);
+  });
+});
+
+describe("mode flags", () => {
+  const open: Level = {
+    name: "ouvert",
+    width: 14,
+    height: 10,
+    walls: [],
+    spawns: [{ x: 1, y: 1, direction: "right" }],
+  };
+
+  function flags(head: Point, list: GameState["flags"], direction: Direction = "right"): GameState {
+    const state = createState(open, [setups[0]], "flags");
+    return {
+      ...state,
+      status: "running",
+      players: [{ ...state.players[0], trail: [head], direction }],
+      targets: [{ x: 13, y: 9 }],
+      flags: list,
+    };
+  }
+
+  it("un nouveau drapeau apparaît après chaque fruit, loin du serpent et des points d'apparition", () => {
+    const state = { ...flags({ x: 6, y: 5 }, []), targets: [{ x: 7, y: 5 }] };
+    const next = step(state, {}, () => 0.5);
+    expect(next.players[0].score).toBe(1);
+    expect(next.flags).toHaveLength(1);
+    const [flag] = next.flags;
+    expect(inFlagZone(flag, next.players[0].trail[0])).toBe(false);
+    expect(inFlagZone(flag, open.spawns[0])).toBe(false);
+  });
+
+  it("pas de drapeau sans fruit avalé", () => {
+    expect(step(flags({ x: 6, y: 5 }, []), {}, () => 0.5).flags).toEqual([]);
+  });
+
+  it("le rayon d'un nouveau drapeau ne chevauche pas celui d'un autre", () => {
+    let state = flags({ x: 1, y: 8 }, []);
+    for (let i = 0; i < 5; i++) state = spawnFlag(state, Math.random);
+    state.flags.forEach((a, i) =>
+      state.flags.forEach((b, j) => {
+        if (i !== j) expect(Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))).toBeGreaterThanOrEqual(3);
+      }),
+    );
+  });
+
+  it("poser la tête sur le drapeau tue immédiatement", () => {
+    const next = step(flags({ x: 5, y: 5 }, [{ x: 6, y: 5, ticks: 1 }]), {}, () => 0.5);
+    expect(next.players[0].alive).toBe(false);
+  });
+
+  it("entrer dans le rayon déclenche le compte à rebours", () => {
+    const next = step(flags({ x: 4, y: 4 }, [{ x: 6, y: 5 }]), {}, () => 0.5);
+    expect(next.players[0].alive).toBe(true);
+    expect(next.flags).toEqual([{ x: 6, y: 5, ticks: 1 }]);
+  });
+
+  it("encore dans le rayon au 4e tick : perdu", () => {
+    let state = flags({ x: 4, y: 4 }, [{ x: 6, y: 5 }]);
+    for (let i = 0; i < 3; i++) state = step(state, {}, () => 0.5);
+    expect(state.players[0].alive).toBe(true);
+    expect(state.flags[0].ticks).toBe(3);
+    state = step(state, { a: "down" }, () => 0.5);
+    expect(state.players[0].trail[0]).toEqual({ x: 7, y: 5 });
+    expect(state.players[0].alive).toBe(false);
+    expect(state.status).toBe("over");
+  });
+
+  it("sortir du rayon avant la fin fait disparaître le drapeau", () => {
+    let state = flags({ x: 4, y: 4 }, [{ x: 6, y: 5 }]);
+    state = step(state, {}, () => 0.5);
+    state = step(state, { a: "up" }, () => 0.5);
+    expect(state.players[0].trail[0]).toEqual({ x: 5, y: 3 });
+    expect(state.players[0].alive).toBe(true);
+    expect(state.flags).toEqual([]);
+  });
+
+  it("un drapeau non déclenché reste en place", () => {
+    const state = flags({ x: 1, y: 1 }, [{ x: 6, y: 5 }]);
+    expect(tickFlags(state).flags).toEqual([{ x: 6, y: 5 }]);
+    expect(FLAG_TICKS).toBe(4);
   });
 });

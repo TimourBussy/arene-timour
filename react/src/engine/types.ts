@@ -44,7 +44,10 @@ export type GameMode =
   | "key"
   | "blocks"
   | "poison"
-  | "ghost";
+  | "ghost"
+  | "flags";
+
+export type Flag = Point & { readonly ticks?: number };
 
 export type GameState = {
   readonly level: Level;
@@ -56,6 +59,7 @@ export type GameState = {
   readonly boxes: readonly Point[];
   readonly holes: readonly Point[];
   readonly poisons: readonly Point[];
+  readonly flags: readonly Flag[];
   readonly mode: GameMode;
   readonly tick: number;
   readonly status: Status;
@@ -70,3 +74,5 @@ export const TARGET_COUNT = 1;
 export const REVERSE_PAUSE_TICKS = 0.1;
 
 export const POISON_TICKS = 8;
+
+export const FLAG_TICKS = 4;

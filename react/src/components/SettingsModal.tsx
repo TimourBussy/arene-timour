@@ -21,6 +21,7 @@ import {
 import type { GameMode } from "../engine/types.ts";
 import { IoMdInfinite } from "react-icons/io";
 import { TbCircleDotted } from "react-icons/tb";
+import { PiFlagPennantFill } from "react-icons/pi";
 
 type Props = {
   readonly foodColor: string;
@@ -46,6 +47,7 @@ const modeCarouselItems: { icon: IconType; mode: GameMode }[] = [
   { icon: GiWoodenCrate, mode: "blocks" },
   { icon: FaSkull, mode: "poison" },
   { icon: TbCircleDotted, mode: "ghost" },
+  { icon: PiFlagPennantFill, mode: "flags" },
 ];
 
 export function SettingsModal({
