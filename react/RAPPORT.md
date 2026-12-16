@@ -15,6 +15,7 @@ J'ai fait le choix de prolonger le jeu snake. Ce prolongement ajoute de nombreux
 - Yinyang : le serpent apparaît 2 fois, lui et son reflet symétrique par rapport au centre de la map. Quand le serpent va vers la droite, son reflet va vers la gauche (et quand il monte, son reflet descend). Le reflet peut manger lui aussi, mais si l'un des deux rentre dans l'autre (ou dans un mur), c'est perdu.
 - Key : au lieu d'une nourriture, on a une clé (un cercle jaune) et un bloc verrouillé, qui compte comme un mur. Ramasser la clé supprime le bloc libérant une nourriture, qu'il faut ensuite aller manger.
 - Blocks : plus de nourriture, mais un bloc et un trou. Il faut pousser le bloc jusqu'au trou : le bloc et le trou disparaissent, on marque 1 point et un nouveau bloc et un nouveau trou apparaissent.
+- Poison : 2 nourritures à chaque fois, une de la couleur choisie et une en gris. La bonne rapporte 1 point. La grise ne rapporte rien et empoisonne le serpent pendant 1 seconde : il devient gris et se déplace tout seul, au hasard, en changeant de direction à chaque case. Si la direction tirée est dans un mur, il longe le mur.
 
 ## 2. Architecture
 
@@ -56,3 +57,4 @@ Redesigner le serpent pour que ça ne soit pas simplement des carrés, remplacer
 | Mode yinyang        | 15      |
 | Mode key            | 15      |
 | Mode blocks         | 15      |
+| Mode poison         | 15      |

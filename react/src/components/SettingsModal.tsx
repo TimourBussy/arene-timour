@@ -6,6 +6,7 @@ import {
   FaPlay,
   FaRightLeft,
   FaRotateLeft,
+  FaSkull,
   FaTrophy,
 } from "react-icons/fa6";
 import type { IconType } from "react-icons";
@@ -42,6 +43,7 @@ const modeCarouselItems: { icon: IconType; mode: GameMode }[] = [
   { icon: GiYinYang, mode: "yinyang" },
   { icon: FaKey, mode: "key" },
   { icon: GiWoodenCrate, mode: "blocks" },
+  { icon: FaSkull, mode: "poison" },
 ];
 
 export function SettingsModal({

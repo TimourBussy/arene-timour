@@ -153,6 +153,7 @@ export function GameScene({
       "yinyang",
       "key",
       "blocks",
+      "poison",
     ];
     changeFoodColor(color);
     setDraftMode(modes[Math.floor(Math.random() * modes.length)]);

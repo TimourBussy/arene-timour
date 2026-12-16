@@ -1,5 +1,6 @@
 import {
   BASE_LENGTH,
+  POISON_TICKS,
   REVERSE_PAUSE_TICKS,
   TARGET_COUNT,
   type Direction,
@@ -135,6 +136,7 @@ export function freeCells(state: GameState): Point[] {
     .filter((p) => !state.targets.some((t) => samePoint(t, p)))
     .filter((p) => !state.keys.some((k) => samePoint(k, p)))
     .filter((p) => !state.holes.some((h) => samePoint(h, p)))
+    .filter((p) => !state.poisons.some((poison) => samePoint(poison, p)))
     .filter(
       (p) =>
         !state.players.some((player) =>
@@ -270,6 +272,30 @@ export function spawnBoxAndHole(
   return { ...withBox, holes: [...state.holes, hole] };
 }
 
+export function poisonedDirection(
+  state: GameState,
+  player: Player,
+  random: () => number,
+): Direction {
+  const turns = DIRECTIONS.filter(
+    (d) => d !== player.direction && d !== opposite(player.direction),
+  );
+  const chosen = turns[Math.floor(random() * turns.length)];
+  const other = turns.find((d) => d !== chosen) ?? chosen;
+  return (
+    [chosen, player.direction, other].find((d) =>
+      isFree(state, stepFrom(state, player.trail[0], d)),
+    ) ?? chosen
+  );
+}
+
+export function spawnPoison(state: GameState, random: () => number): GameState {
+  const cells = freeCells(state);
+  if (cells.length === 0) return state;
+  const cell = cells[Math.floor(random() * cells.length)];
+  return { ...state, poisons: [...state.poisons, cell] };
+}
+
 export function movePlayer(
   state: GameState,
   player: Player,
@@ -299,6 +325,14 @@ export function movePlayer(
     yinyang && (!isFree(state, mirrorHead) || samePoint(head, mirrorHead));
   if (!isFree(state, head) || mirrorDies)
     return { ...player, direction, alive: false };
+  const atePoison =
+    state.mode === "poison" &&
+    state.poisons.some((poison) => samePoint(poison, head));
+  const poisoned = atePoison
+    ? POISON_TICKS
+    : player.poisoned && player.poisoned > 1
+      ? player.poisoned - 1
+      : undefined;
   const score = enteredFood ? player.score + 1 : player.score;
   const trail = teleported
     ? [head]
@@ -309,6 +343,7 @@ export function movePlayer(
     direction,
     trail,
     portalTrail: portalTrail?.length ? portalTrail : undefined,
+    poisoned,
     score,
     moves: player.moves + 1,
   };
@@ -380,6 +415,11 @@ export function withTargets(
   count = TARGET_COUNT,
 ): GameState {
   let next = state;
+  while (next.mode === "poison" && next.poisons.length < count) {
+    const spawned = spawnPoison(next, random);
+    if (spawned === next) break;
+    next = spawned;
+  }
   while (next.targets.length + next.keys.length + next.boxes.length < count) {
     const spawned =
       next.mode === "key"
@@ -481,6 +521,7 @@ export function createState(
     locks: [],
     boxes: [],
     holes: [],
+    poisons: [],
     mode,
     tick: 0,
     status: "idle",
@@ -523,7 +564,9 @@ export function step(
     const nextPlayer = movePlayer(
       pushed.state,
       player,
-      inputs[player.id],
+      player.poisoned
+        ? poisonedDirection(pushed.state, player, random)
+        : inputs[player.id],
       portalExit,
       pushed.scorers.has(player.id),
     );
@@ -568,10 +611,15 @@ export function step(
         )
       : state.targets.filter((t) => !aliveHeads.some((h) => samePoint(h, t)));
 
+  const poisons =
+    state.mode !== "poison" || targets.length < state.targets.length
+      ? []
+      : state.poisons.filter((p) => !aliveHeads.some((h) => samePoint(h, p)));
   const afterPlayers: GameState = {
     ...pushed.state,
     players,
     targets,
+    poisons,
     tick: state.tick + 1,
   };
   const afterMove = state.mode === "key" ? collectKeys(afterPlayers) : afterPlayers;

@@ -26,6 +26,7 @@ export type Player = PlayerSetup & {
   readonly score: number;
   readonly moves: number;
   readonly frozen?: number;
+  readonly poisoned?: number;
 };
 
 export type Status = "idle" | "running" | "over";
@@ -40,7 +41,8 @@ export type GameMode =
   | "moving"
   | "yinyang"
   | "key"
-  | "blocks";
+  | "blocks"
+  | "poison";
 
 export type GameState = {
   readonly level: Level;
@@ -51,6 +53,7 @@ export type GameState = {
   readonly locks: readonly Point[];
   readonly boxes: readonly Point[];
   readonly holes: readonly Point[];
+  readonly poisons: readonly Point[];
   readonly mode: GameMode;
   readonly tick: number;
   readonly status: Status;
@@ -63,3 +66,5 @@ export const BASE_LENGTH = 4;
 export const TARGET_COUNT = 1;
 
 export const REVERSE_PAUSE_TICKS = 0.1;
+
+export const POISON_TICKS = 8;

@@ -15,6 +15,17 @@ const COLORS = {
   holeBorder: "#3a4560",
 };
 
+export function grayscale(color: string): string {
+  const match = /^#?([0-9a-f]{6})$/i.exec(color);
+  if (!match) return "#888888";
+  const n = parseInt(match[1], 16);
+  const luminance = Math.round(
+    0.299 * (n >> 16) + 0.587 * ((n >> 8) & 0xff) + 0.114 * (n & 0xff),
+  );
+  const hex = luminance.toString(16).padStart(2, "0");
+  return `#${hex}${hex}${hex}`;
+}
+
 export function createRenderer(
   canvas: HTMLCanvasElement,
   state: GameState,
@@ -121,31 +132,37 @@ export function createRenderer(
     });
     state.boxes.forEach((box) => rect(box, getFoodColor(), 1));
 
-    context.fillStyle = getFoodColor();
-    state.targets.forEach((t) => {
-      screenPositions(t).forEach(({ x, y }) => {
-        context.beginPath();
-        context.arc(x + cell / 2, y + cell / 2, cell * 0.3, 0, Math.PI * 2);
-        context.fill();
+    const poisonColor = grayscale(getFoodColor());
+    const food = (points: readonly Point[], color: string): void => {
+      context.fillStyle = color;
+      points.forEach((t) => {
+        screenPositions(t).forEach(({ x, y }) => {
+          context.beginPath();
+          context.arc(x + cell / 2, y + cell / 2, cell * 0.3, 0, Math.PI * 2);
+          context.fill();
+        });
       });
-    });
+    };
+    food(state.targets, getFoodColor());
+    food(state.poisons, poisonColor);
 
     state.players.forEach((player) => {
       const alpha = player.alive ? 1 : 0.35;
+      const color = player.poisoned ? poisonColor : player.color;
       const portalTrail = player.portalTrail;
       if (portalTrail?.length) {
         portalTrail.forEach((p, index) => {
           context.globalAlpha = alpha;
-          rect(p, player.color, index === 0 ? 1 : 3);
+          rect(p, color, index === 0 ? 1 : 3);
         });
       }
       context.globalAlpha = alpha;
       player.trail.forEach((p, i) => {
         if (isSolidSegment(state.mode, player, i))
-          rect(p, player.color, i === 0 ? 1 : 3);
+          rect(p, color, i === 0 ? 1 : 3);
       });
       mirroredTrail(state, player).forEach((p, i) =>
-        rect(p, player.color, i === 0 ? 1 : 3),
+        rect(p, color, i === 0 ? 1 : 3),
       );
       context.globalAlpha = 1;
     });

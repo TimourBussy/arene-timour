@@ -7,6 +7,7 @@ import {
   foodMovesOnTick,
   collectKeys,
   freeCells,
+  poisonedDirection,
   spawnBoxAndHole,
   spawnKeyAndLock,
   withTargets,
@@ -23,6 +24,7 @@ import {
 } from "./rules.ts";
 import {
   BASE_LENGTH,
+  POISON_TICKS,
   REVERSE_PAUSE_TICKS,
   type GameState,
   type Level,
@@ -731,5 +733,84 @@ describe("mode blocks", () => {
     const player = { ...state.players[0], trail: [{ x: 6, y: 1 }] };
     const next = step({ ...state, players: [player] }, {}, () => 0.5);
     expect(next.players[0].alive).toBe(false);
+  });
+});
+
+describe("mode poison", () => {
+  const open: Level = {
+    name: "ouvert",
+    width: 8,
+    height: 6,
+    walls: [],
+    spawns: [{ x: 1, y: 1, direction: "right" }],
+  };
+
+  function poison(targets: Point[], poisons: Point[]): GameState {
+    const state = createState(open, [setups[0]], "poison");
+    return {
+      ...state,
+      status: "running",
+      players: [{ ...state.players[0], trail: [{ x: 3, y: 3 }] }],
+      targets,
+      poisons,
+    };
+  }
+
+  it("fait apparaître une nourriture normale et une grise", () => {
+    const state = withTargets(createState(open, [setups[0]], "poison"), () => 0.5);
+    expect(state.targets).toHaveLength(1);
+    expect(state.poisons).toHaveLength(1);
+    expect(samePoint(state.targets[0], state.poisons[0])).toBe(false);
+  });
+
+  it("manger la bonne nourriture : +1, la grise disparaît, 2 nouvelles apparaissent", () => {
+    const next = step(poison([{ x: 4, y: 3 }], [{ x: 6, y: 1 }]), {}, () => 0.5);
+    expect(next.players[0].score).toBe(1);
+    expect(next.players[0].poisoned).toBeUndefined();
+    expect(next.targets).toHaveLength(1);
+    expect(next.poisons).toHaveLength(1);
+    expect(next.targets[0]).not.toEqual({ x: 4, y: 3 });
+    expect(next.poisons[0]).not.toEqual({ x: 6, y: 1 });
+  });
+
+  it("manger la grise : pas de point, le serpent est empoisonné", () => {
+    const next = step(poison([{ x: 6, y: 1 }], [{ x: 4, y: 3 }]), {}, () => 0.5);
+    expect(next.players[0].score).toBe(0);
+    expect(next.players[0].poisoned).toBe(POISON_TICKS);
+    expect(next.targets).toEqual([{ x: 6, y: 1 }]);
+    expect(next.poisons).toHaveLength(1);
+    expect(next.poisons[0]).not.toEqual({ x: 4, y: 3 });
+  });
+
+  it("empoisonné, il ignore les touches et tourne à chaque déplacement", () => {
+    let state = poison([{ x: 0, y: 0 }], [{ x: 7, y: 0 }]);
+    state = {
+      ...state,
+      players: [{ ...state.players[0], poisoned: 4 }],
+    };
+    let previous = state.players[0].direction;
+    for (let i = 0; i < 4; i++) {
+      state = step(state, { a: previous }, () => 0.3);
+      const player = state.players[0];
+      expect(player.alive).toBe(true);
+      expect(player.direction).not.toBe(previous);
+      expect(player.direction).not.toBe(opposite(previous));
+      previous = player.direction;
+    }
+    expect(state.players[0].poisoned).toBeUndefined();
+  });
+
+  it("si la direction tirée est bloquée, il longe le mur en continuant tout droit", () => {
+    const state = poison([], []);
+    // Il va vers la droite contre le mur du haut : tirer "up" est bloqué.
+    const player = { ...state.players[0], trail: [{ x: 3, y: 0 }], direction: "right" as const };
+    const withPlayer = { ...state, players: [player] };
+    expect(poisonedDirection(withPlayer, player, () => 0)).toBe("right");
+  });
+
+  it("dans un coin, il tourne de l'autre côté", () => {
+    const state = poison([], []);
+    const player = { ...state.players[0], trail: [{ x: 7, y: 0 }], direction: "right" as const };
+    expect(poisonedDirection({ ...state, players: [player] }, player, () => 0)).toBe("down");
   });
 });
