@@ -2,16 +2,22 @@
 // Rien ne démarre avant `start()` : demander la position déclenche une invite de permission,
 // et une invite non sollicitée est refusée la plupart du temps.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { GeoPosition } from '../../../shared/src/protocol.ts'
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { GeoPosition } from "../../../shared/src/protocol.ts";
 
-export type GeoStatus = 'idle' | 'asking' | 'watching' | 'denied' | 'unavailable' | 'error'
+export type GeoStatus =
+  | "idle"
+  | "asking"
+  | "watching"
+  | "denied"
+  | "unavailable"
+  | "error";
 
 export function useGeolocation() {
-  const [status, setStatus] = useState<GeoStatus>('idle')
-  const [position, setPosition] = useState<GeoPosition | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
-  const watchId = useRef<number | null>(null)
+  const [status, setStatus] = useState<GeoStatus>("idle");
+  const [position, setPosition] = useState<GeoPosition | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const watchId = useRef<number | null>(null);
 
   // ACTIVITÉ S10 (25 min) :
   //   stop  : clearWatch si un suivi est en cours, watchId.current = null, status 'idle'.
@@ -22,17 +28,50 @@ export function useGeolocation() {
   //             options : { enableHighAccuracy: false, maximumAge: 10_000, timeout: 15_000 }
   //   Et un effet qui appelle stop() au démontage (sinon le GPS reste sollicité).
   const stop = useCallback((): void => {
-    void watchId
-    setStatus('idle')
-  }, [])
+    if (watchId.current !== null) {
+      navigator.geolocation.clearWatch(watchId.current);
+      watchId.current = null;
+    }
+    setStatus("idle");
+  }, []);
 
   const start = useCallback((): void => {
-    setStatus('unavailable')
-    setMessage('TODO : useGeolocation.start')
-    setPosition(null)
-  }, [])
+    if (!("geolocation" in navigator)) {
+      setStatus("unavailable");
+      setMessage(
+        "La géolocalisation n'est pas disponible (navigateur ancien, ou page hors https://).",
+      );
+      return;
+    }
+    if (watchId.current !== null) return;
+    setStatus("asking");
+    setMessage(null);
+    watchId.current = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        setStatus("watching");
+        setMessage(null);
+        setPosition({
+          lat: coords.latitude,
+          lon: coords.longitude,
+          accuracy: coords.accuracy,
+        });
+      },
+      (error) => {
+        setStatus(error.code === error.PERMISSION_DENIED ? "denied" : "error");
+        setMessage(error.message);
+        if (
+          error.code === error.PERMISSION_DENIED &&
+          watchId.current !== null
+        ) {
+          navigator.geolocation.clearWatch(watchId.current);
+          watchId.current = null;
+        }
+      },
+      { enableHighAccuracy: false, maximumAge: 10_000, timeout: 15_000 },
+    );
+  }, []);
 
-  useEffect(() => () => stop(), [stop])
+  useEffect(() => () => stop(), [stop]);
 
-  return { status, position, message, start, stop }
+  return { status, position, message, start, stop };
 }

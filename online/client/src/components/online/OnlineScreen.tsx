@@ -28,10 +28,7 @@ export function OnlineScreen() {
 
   const turn = useCallback((direction: Direction) => send({ type: 'turn', direction }), [send])
   // ACTIVITÉ S10 (10 min) : publier la position au serveur : send({ type: 'position', position }).
-  const share = useCallback((position: GeoPosition) => {
-    void position
-    void send
-  }, [send])
+  const share = useCallback((position: GeoPosition) => send({ type: 'position', position }), [send])
 
   return (
     <>
@@ -59,14 +56,14 @@ export function OnlineScreen() {
               players={online.players}
               levels={online.levels}
               onReady={(ready) => send({ type: 'ready', ready })}
-              onStart={(levelFile) => send({ type: 'start', levelFile })}
+              onStart={(levelFile, localOnly) => send({ type: 'start', levelFile, localOnly })}
             />
           </Cursors>
           <Chat lines={online.chat} you={online.you} onSend={(text) => send({ type: 'chat', text })} />
           <div className="chat">
             <h2>D'où jouent les joueurs</h2>
             <PositionPicker onPosition={share} />
-            <PlayersMap players={online.players} />
+            <PlayersMap players={online.players} you={online.you} />
           </div>
         </section>
       )}

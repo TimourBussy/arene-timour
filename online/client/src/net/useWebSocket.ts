@@ -43,9 +43,11 @@ export function useWebSocket(onMessage: (message: ServerMessage) => void) {
         else handleMessage(message)
       }
       socket.onclose = () => {
-        setStatus('closed')
-        socketRef.current = null
+        // Une ancienne socket (fermée par le nettoyage de l'effet, ex. StrictMode) ne doit
+        // toucher ni à la référence ni au statut : ils appartiennent déjà à la suivante.
+        if (socketRef.current === socket) socketRef.current = null
         if (closedByUs) return
+        setStatus('closed')
         const delay = Math.min(1000 * 2 ** attempt, 8000)
         attempt += 1
         retry = setTimeout(connect, delay)
