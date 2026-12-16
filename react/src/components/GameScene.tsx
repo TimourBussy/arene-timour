@@ -152,17 +152,26 @@ export function GameScene({
     drawRef.current?.(game.snapshot);
   };
 
+  const changeFoodColor = (color: string) => {
+    setDraftFoodColor(color);
+    foodColorRef.current = color;
+    setFoodColor(color);
+    onApplySettings({ mode, foodColor: color });
+    const game = gameRef.current;
+    if (game) drawRef.current?.(game.snapshot);
+  };
+
   const randomizeSettings = () => {
     const color = `#${Math.floor(Math.random() * 0x1000000)
       .toString(16)
       .padStart(6, "0")}`;
     const modes: readonly GameMode[] = ["default", "bricks", "portals"];
-    setDraftFoodColor(color);
+    changeFoodColor(color);
     setDraftMode(modes[Math.floor(Math.random() * modes.length)]);
   };
 
   const resetSettings = () => {
-    setDraftFoodColor(DEFAULT_FOOD_COLOR);
+    changeFoodColor(DEFAULT_FOOD_COLOR);
     setDraftMode(DEFAULT_GAME_MODE);
   };
 
@@ -207,7 +216,7 @@ export function GameScene({
         <SettingsModal
           foodColor={draftFoodColor}
           mode={draftMode}
-          onFoodColorChange={setDraftFoodColor}
+          onFoodColorChange={changeFoodColor}
           onModeChange={setDraftMode}
           onRandomize={randomizeSettings}
           onReset={resetSettings}
