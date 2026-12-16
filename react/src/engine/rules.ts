@@ -191,6 +191,25 @@ export function movePlayer(
   return enteredFood && state.mode === "reverse" ? reversed(next) : next;
 }
 
+export function moveTargets(state: GameState, random: () => number): GameState {
+  let targets = state.targets;
+  targets.forEach((target, index) => {
+    const others = { ...state, targets: targets.filter((_, i) => i !== index) };
+    const free = freeCells(others);
+    const options = (["up", "down", "left", "right"] as Direction[]).map((d) => stepFrom(state, target, d)).filter(
+      (p) => free.some((cell) => samePoint(cell, p)),
+    );
+    if (options.length === 0) return;
+    const destination = options[Math.floor(random() * options.length)];
+    targets = targets.map((t, i) => (i === index ? destination : t));
+  });
+  return { ...state, targets };
+}
+
+export function foodMovesOnTick(tick: number): boolean {
+  return tick % 2 !== 0;
+}
+
 export function withTargets(
   state: GameState,
   random: () => number,
@@ -199,7 +218,7 @@ export function withTargets(
   let next = state;
   while (next.targets.length < count) {
     const spawned = spawnTarget(next, random);
-    if (spawned === next) break; // plus aucune case libre
+    if (spawned === next) break;
     next = spawned;
   }
   return next;
@@ -345,8 +364,11 @@ export function step(
         )
       : state.targets.filter((t) => !heads.some((h) => samePoint(h, t)));
 
+  const afterMove: GameState = { ...state, players, targets, tick: state.tick + 1 };
   const next = withTargets(
-    { ...state, players, targets, tick: state.tick + 1 },
+    state.mode === "moving" && foodMovesOnTick(afterMove.tick)
+      ? moveTargets(afterMove, random)
+      : afterMove,
     random,
     targetCountForMode(state.mode),
   );

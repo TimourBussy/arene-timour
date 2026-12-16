@@ -4,7 +4,9 @@ import {
   wrap,
   addBricksForFood,
   createState,
+  foodMovesOnTick,
   freeCells,
+  moveTargets,
   isFree,
   movePlayer,
   nextHead,
@@ -481,5 +483,54 @@ describe("mode reverse", () => {
     );
     expect(moved.trail[0]).toEqual({ x: 2, y: 1 });
     expect(moved.frozen).toBeUndefined();
+  });
+});
+
+describe("mode moving", () => {
+  function moving(): GameState {
+    return { ...createState(level, [setups[0]], "moving"), status: "running" };
+  }
+
+  it("déplace chaque nourriture d'une case vers une case voisine libre", () => {
+    const state = { ...moving(), targets: [{ x: 5, y: 3 }] };
+    const [target] = moveTargets(state, () => 0).targets;
+    expect(Math.abs(target.x - 5) + Math.abs(target.y - 3)).toBe(1);
+    expect(freeCells(state).some((cell) => samePoint(cell, target))).toBe(true);
+  });
+
+  it("reste sur place si aucune case voisine n'est libre", () => {
+    const state = moving();
+    const player = {
+      ...state.players[0],
+      trail: [
+        { x: 4, y: 0 },
+        { x: 5, y: 1 },
+        { x: 4, y: 2 },
+        { x: 3, y: 1 },
+      ],
+    };
+    const blocked = { ...state, players: [player], targets: [{ x: 4, y: 1 }] };
+    expect(moveTargets(blocked, () => 0).targets).toEqual([{ x: 4, y: 1 }]);
+  });
+
+  it("fait bouger la nourriture à chaque tick, pas dans les autres modes", () => {
+    const target = { x: 5, y: 3 };
+    const movingNext = step({ ...moving(), targets: [target] }, {}, () => 0);
+    expect(movingNext.targets[0]).not.toEqual(target);
+    const defaultState = {
+      ...createState(level, [setups[0]]),
+      status: "running" as const,
+      targets: [target],
+    };
+    expect(step(defaultState, {}, () => 0).targets[0]).toEqual(target);
+  });
+
+  it("bouge 2 ticks sur 3 (2/3 de la vitesse du serpent)", () => {
+    expect([1, 2, 3, 4, 5, 6].map(foodMovesOnTick)).toEqual([
+      true, true, false, true, true, false,
+    ]);
+    const target = { x: 5, y: 3 };
+    const paused = step({ ...moving(), tick: 2, targets: [target] }, {}, () => 0);
+    expect(paused.targets[0]).toEqual(target);
   });
 });

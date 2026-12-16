@@ -11,6 +11,7 @@ J'ai fait le choix de prolonger le jeu snake. Ce prolongement ajoute de nombreux
 - Dotted : le serpent est rempli 1 carré sur 2 (ce qui permet donc de se passer à travers, mais il faut bien viser)
 - Scrolling : le serpent commence son voyage avec la tête au centre (contrairement aux autres modes où il apparaît en haut à gauche). Ici, le serpent reste au centre, c'est la map autour de lui qui bouge à l'infini. Grandissez suffisamment et vous pourrez vous voir plusieurs fois ! En multijoueur, c'est le player 1 qui est centré.
 - Reverse : lorsque le serpent mange une nourriture, sa tête se téléporte à la place de sa queue et il repart dans le sens inverse.
+- Moving : les nourritures bougent elles aussi, de manière aléatoire.
 
 ## 2. Architecture
 
@@ -48,3 +49,4 @@ Redesigner le serpent pour que ça ne soit pas simplement des carrés, remplacer
 | Mode dotted         | 20      |
 | Mode scrolling      | 15      |
 | Mode reverse        | 15      |
+| Mode moving         | 20      |

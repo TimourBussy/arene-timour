@@ -149,6 +149,7 @@ export function GameScene({
       "dotted",
       "scrolling",
       "reverse",
+      "moving",
     ];
     changeFoodColor(color);
     setDraftMode(modes[Math.floor(Math.random() * modes.length)]);

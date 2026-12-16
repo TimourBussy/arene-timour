@@ -37,7 +37,8 @@ export type GameMode =
   | "portals"
   | "dotted"
   | "scrolling"
-  | "reverse";
+  | "reverse"
+  | "moving";
 
 export type GameState = {
   readonly level: Level;
