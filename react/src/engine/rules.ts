@@ -37,6 +37,20 @@ export function nextHead(head: Point, direction: Direction): Point {
   }
 }
 
+export function wrap(level: Level, p: Point): Point {
+  const mod = (n: number, size: number) => ((n % size) + size) % size;
+  return { x: mod(p.x, level.width), y: mod(p.y, level.height) };
+}
+
+export function stepFrom(
+  state: GameState,
+  head: Point,
+  direction: Direction,
+): Point {
+  const next = nextHead(head, direction);
+  return state.mode === "scrolling" ? wrap(state.level, next) : next;
+}
+
 export function samePoint(a: Point, b: Point): boolean {
   return a.x === b.x && a.y === b.y;
 }
@@ -136,10 +150,10 @@ export function movePlayer(
     wanted !== undefined && wanted !== opposite(player.direction)
       ? wanted
       : player.direction;
-  const entry = nextHead(player.trail[0], direction);
+  const entry = stepFrom(state, player.trail[0], direction);
   const enteredFood = state.targets.some((target) => samePoint(target, entry));
   const teleported = enteredFood && portalExit !== undefined;
-  const head = teleported ? nextHead(portalExit, direction) : entry;
+  const head = teleported ? stepFrom(state, portalExit, direction) : entry;
   if (!isFree(state, head)) return { ...player, direction, alive: false };
   const score = enteredFood ? player.score + 1 : player.score;
   const trail = teleported
@@ -170,17 +184,67 @@ export function withTargets(
   return next;
 }
 
-export function createState(
+export function withoutBorderWalls(level: Level): Level {
+  return {
+    ...level,
+    walls: level.walls.filter(
+      (w) =>
+        w.x > 0 && w.y > 0 && w.x < level.width - 1 && w.y < level.height - 1,
+    ),
+  };
+}
+
+export function centeredTrail(
   level: Level,
+  blocked: readonly Point[] = [],
+): Point[] | undefined {
+  const center = {
+    x: Math.floor(level.width / 2),
+    y: Math.floor(level.height / 2),
+  };
+  const isOpen = (p: Point) =>
+    !level.walls.some((w) => samePoint(w, p)) &&
+    !blocked.some((b) => samePoint(b, p));
+  const candidates = Array.from({ length: level.height }, (_, y) =>
+    Array.from({ length: level.width }, (_, x) => ({ x, y })),
+  )
+    .flat()
+    .sort(
+      (a, b) =>
+        Math.abs(a.x - center.x) +
+        Math.abs(a.y - center.y) -
+        (Math.abs(b.x - center.x) + Math.abs(b.y - center.y)),
+    );
+
+  for (const head of candidates) {
+    const trail = Array.from({ length: BASE_LENGTH }, (_, i) =>
+      wrap(level, { x: head.x - i, y: head.y }),
+    );
+    const ahead = Array.from({ length: 3 }, (_, i) =>
+      wrap(level, { x: head.x + i + 1, y: head.y }),
+    );
+    if ([...trail, ...ahead].every(isOpen)) return trail;
+  }
+  return undefined;
+}
+
+export function createState(
+  baseLevel: Level,
   setups: readonly PlayerSetup[],
   mode: GameMode = "default",
 ): GameState {
+  const level =
+    mode === "scrolling" ? withoutBorderWalls(baseLevel) : baseLevel;
   const players = setups.map((setup, i): Player => {
     const spawn = level.spawns[i % level.spawns.length];
+    const centered =
+      mode === "scrolling" && i === 0
+        ? centeredTrail(level, level.spawns.slice(1, setups.length))
+        : undefined;
     return {
       ...setup,
-      direction: spawn.direction,
-      trail: [{ x: spawn.x, y: spawn.y }],
+      direction: centered ? "right" : spawn.direction,
+      trail: centered ?? [{ x: spawn.x, y: spawn.y }],
       alive: true,
       score: 0,
       moves: 0,
@@ -214,7 +278,7 @@ export function step(
         requestedDirection !== opposite(player.direction)
           ? requestedDirection
           : player.direction;
-      const entry = nextHead(player.trail[0], direction);
+      const entry = stepFrom(state, player.trail[0], direction);
       const targetIndex = state.targets.findIndex((target) =>
         samePoint(target, entry),
       );
@@ -233,7 +297,7 @@ export function step(
         requestedDirection !== opposite(player.direction)
           ? requestedDirection
           : player.direction;
-      const entry = nextHead(player.trail[0], direction);
+      const entry = stepFrom(state, player.trail[0], direction);
       const targetIndex = state.targets.findIndex((target) =>
         samePoint(target, entry),
       );

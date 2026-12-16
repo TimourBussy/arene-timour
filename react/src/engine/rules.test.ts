@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  samePoint,
+  wrap,
   addBricksForFood,
   createState,
   freeCells,
@@ -350,5 +352,63 @@ describe("mode pointillé", () => {
 
   it("ne fait pas apparaître de nourriture dans une case vide de la trace", () => {
     expect(freeCells(dotted(4))).not.toContainEqual(trail[1]);
+  });
+});
+
+describe("mode défilement", () => {
+  const bordered: Level = {
+    name: "bordé",
+    width: 10,
+    height: 8,
+    walls: [
+      ...Array.from({ length: 10 }, (_, x) => [
+        { x, y: 0 },
+        { x, y: 7 },
+      ]).flat(),
+      ...Array.from({ length: 6 }, (_, i) => [
+        { x: 0, y: i + 1 },
+        { x: 9, y: i + 1 },
+      ]).flat(),
+      { x: 5, y: 4 },
+    ],
+    spawns: [{ x: 2, y: 2, direction: "right" }],
+  };
+
+  function scrolling(): GameState {
+    return {
+      ...createState(bordered, [setups[0]], "scrolling"),
+      status: "running",
+    };
+  }
+
+  it("retire les murs de bordure mais garde les murs intérieurs", () => {
+    expect(scrolling().level.walls).toEqual([{ x: 5, y: 4 }]);
+  });
+
+  it("place la tête au plus près du centre, le corps à gauche, tournée vers la droite", () => {
+    const player = scrolling().players[0];
+    // Le centre (5,4) est un mur : la case libre la plus proche avec de la place devant.
+    expect(player.direction).toBe("right");
+    expect(player.trail).toHaveLength(BASE_LENGTH);
+    const [head] = player.trail;
+    player.trail.forEach((p, i) => expect(p).toEqual(wrap(bordered, { x: head.x - i, y: head.y })));
+    expect(player.trail.some((p) => samePoint(p, { x: 5, y: 4 }))).toBe(false);
+  });
+
+  it("boucle : sortir par un bord fait revenir par le bord opposé, sans mourir", () => {
+    const state = scrolling();
+    const player = { ...state.players[0], trail: [{ x: 9, y: 2 }], direction: "right" as const };
+    const moved = movePlayer({ ...state, players: [player] }, player, undefined);
+    expect(moved.alive).toBe(true);
+    expect(moved.trail[0]).toEqual({ x: 0, y: 2 });
+
+    const up = { ...player, trail: [{ x: 3, y: 0 }], direction: "up" as const };
+    expect(movePlayer({ ...state, players: [up] }, up, undefined).trail[0]).toEqual({ x: 3, y: 7 });
+  });
+
+  it("les bords restent mortels dans les autres modes", () => {
+    const state = running();
+    const player = { ...state.players[0], trail: [{ x: 5, y: 1 }], direction: "right" as const };
+    expect(movePlayer(state, player, undefined).alive).toBe(false);
   });
 });

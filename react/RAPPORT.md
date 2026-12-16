@@ -6,8 +6,10 @@ Auteur : Timour Jbanov--Emorine · Voie : A · Dépôt : https://github.com/Timo
 
 J'ai fait le choix de prolonger le jeu snake. Ce prolongement ajoute de nombreux modes de jeu, jouables en solo ou à plusieurs. Pour imaginer ces modes de jeu, j'ai plagié le snake de Google en réutilisant exactement les mêmes modes de jeu. On a aussi la possibilité de changer la couleur de la nourriture. Parmi ces modes de jeu :
 
-- Bricks : une brique s'ajoute aléatoirement sur la map à chaque fois qu'on mange une nourriture. On ferait mieux de ne pas rentrer dedans si on tient à la vie.
+- Bricks : une brique s'ajoute aléatoirement sur la map 1 fois sur 2 quand on mange une nourriture. On ferait mieux de ne pas rentrer dedans si on tient à la vie.
 - Portals : 2 fois plus de nourriture. On a là des paires de nourriture. Chaque paire compte pour 1 (donc 2 fois plus de nourriture mais pas 2 fois plus de score). Quand on mange une nourriture, notre tête ressort par la paire correspondante (on se téléporte de manière similaire au fantastique jeu Portal).
+- Dotted : le serpent est rempli 1 carré sur 2 (ce qui permet donc de se passer à travers, mais il faut bien viser)
+- Scrolling : le serpent commence son voyage avec la tête au centre (contrairement aux autres modes où il apparaît en haut à gauche). Ici, le serpent reste au centre, c'est la map autour de lui qui bouge à l'infini. Grandissez suffisamment et vous pourrez vous voir plusieurs fois ! En multijoueur, c'est le player 1 qui est centré.
 
 ## 2. Architecture
 
@@ -25,6 +27,7 @@ J'ai fait le choix de prolonger le jeu snake. Ce prolongement ajoute de nombreux
 ## 4. Points de blocage et solutions (3 à 5)
 
 - La dernière fois, le choix de la couleur de la nourriture fonctionnait très bien. Aujourd'hui, elle ne fonctionne plus (on change la couleur mais rien ne change). Ne comprenant pas ce problème qui n'était pas là avant, j'ai demandé à Claude avec l'intention bien sûr de comprendre d'où vient ce bloquage et j'ai compris : Dans la modale, `onFoodColorChange={setDraftFoodColor}` ne modifie que draftFoodColor, une valeur en attente. Le renderer ne lit pas cette valeur. Il lit foodColorRef.current. foodColorRef.current ne prend la nouvelle couleur que dans startNewGame, c'est-à-dire au clic sur Jouer, qui relance aussi la partie. Si on ferme avec la flèche Retour, resumeFromSettings relance la partie sans appliquer la couleur. À la prochaine ouverture, openSettings remet la valeur en attente sur l'ancienne couleur, donc le choix est perdu. La solution était donc d'appliquer la couleur dès qu'elle change, sans attendre le clic sur le bouton Jouer.
+- Lorsque j'ai ajouté le mode dotted, il y avait un problème : le serpent ne pouvait pas se rentrer dedans (ce qui divisait les chances de mourir par 2). C'était impossible de mourir car sur une grille, chaque pas fait passer d'une couleur de damier à l'autre. Une case du corps qui touche la tête est donc toujours à une position impaire en comptant depuis la tête. Avec « tête pleine, case suivante vide », ces positions impaires étaient justement les cases vides. La solution était donc d'avoir les cases IMPAIRES qui sont vides (sans compter la tête, donc 2 cases pleines au début, puis 1 sur 2).
 
 ## 5. Usage de l'IA générative
 
@@ -36,8 +39,10 @@ Redesigner le serpent pour que ça ne soit pas simplement des carrés, remplacer
 
 ## 7. Temps passé
 
-| Étape | Minutes |
-| Settings modal | 15 |
-| Choix de la couleur | 10 |
-| Mode bricks | 10 |
-| Mode portals | 20 |
+| Étape               | Minutes |
+| Settings modal      | 15      |
+| Choix de la couleur | 10      |
+| Mode bricks         | 10      |
+| Mode portals        | 20      |
+| Mode dotted         | 20      |
+| Mode scrolling      | 10      |

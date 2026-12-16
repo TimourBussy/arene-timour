@@ -29,7 +29,7 @@ export type Player = PlayerSetup & {
 
 export type Status = "idle" | "running" | "over";
 
-export type GameMode = "default" | "bricks" | "portals" | "dotted";
+export type GameMode = "default" | "bricks" | "portals" | "dotted" | "scrolling";
 
 export type GameState = {
   readonly level: Level;

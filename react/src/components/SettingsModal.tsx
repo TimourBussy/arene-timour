@@ -7,8 +7,9 @@ import {
   FaTrophy,
 } from "react-icons/fa6";
 import type { IconType } from "react-icons";
-import { GiBrickWall, GiCheeseWedge, GiPortal, GiSnake } from "react-icons/gi";
+import { GiBrickWall, GiCheeseWedge, GiGlobe, GiPortal } from "react-icons/gi";
 import type { GameMode } from "../engine/types.ts";
+import { IoMdInfinite } from "react-icons/io";
 
 type Props = {
   readonly foodColor: string;
@@ -26,6 +27,7 @@ const modeCarouselItems: { icon: IconType; mode: GameMode }[] = [
   { icon: GiBrickWall, mode: "bricks" },
   { icon: GiPortal, mode: "portals" },
   { icon: GiCheeseWedge, mode: "dotted" },
+  { icon: IoMdInfinite, mode: "scrolling" },
 ];
 
 export function SettingsModal({

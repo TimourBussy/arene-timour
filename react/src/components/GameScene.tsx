@@ -147,6 +147,7 @@ export function GameScene({
       "bricks",
       "portals",
       "dotted",
+      "scrolling",
     ];
     changeFoodColor(color);
     setDraftMode(modes[Math.floor(Math.random() * modes.length)]);

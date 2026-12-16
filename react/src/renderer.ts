@@ -25,49 +25,79 @@ export function createRenderer(
     ),
   );
 
+  let camera = { x: 0, y: 0 };
+  let tiled = false;
+  let worldWidth = 0;
+  let worldHeight = 0;
+
+  const screenPositions = (p: Point): { x: number; y: number }[] => {
+    const x0 = p.x * cell + camera.x;
+    const y0 = p.y * cell + camera.y;
+    if (!tiled) return [{ x: x0, y: y0 }];
+    const first = (start: number, size: number) =>
+      (((start + cell) % size) + size) % size - cell;
+    const along = (start: number, size: number, max: number) => {
+      const positions: number[] = [];
+      for (let v = first(start, size); v < max; v += size) positions.push(v);
+      return positions;
+    };
+    return along(x0, worldWidth, canvas.width).flatMap((x) =>
+      along(y0, worldHeight, canvas.height).map((y) => ({ x, y })),
+    );
+  };
+
   const rect = (p: Point, color: string, inset = 1): void => {
     context.fillStyle = color;
-    context.fillRect(
-      p.x * cell + inset,
-      p.y * cell + inset,
-      cell - 2 * inset,
-      cell - 2 * inset,
+    screenPositions(p).forEach(({ x, y }) =>
+      context.fillRect(x + inset, y + inset, cell - 2 * inset, cell - 2 * inset),
     );
   };
 
   return function draw(state: GameState): void {
     const { level } = state;
+    const focus = state.players[0]?.trail[0];
+    tiled = state.mode === "scrolling" && focus !== undefined;
+    worldWidth = level.width * cell;
+    worldHeight = level.height * cell;
+    camera =
+      tiled && focus
+        ? {
+            x: Math.round(canvas.width / 2 - (focus.x + 0.5) * cell),
+            y: Math.round(canvas.height / 2 - (focus.y + 0.5) * cell),
+          }
+        : { x: 0, y: 0 };
+
     context.fillStyle = COLORS.background;
     context.fillRect(0, 0, canvas.width, canvas.height);
 
     context.strokeStyle = COLORS.grid;
     context.lineWidth = 1;
-    for (let x = 0; x <= level.width; x++) {
+    const gridWidth = tiled ? canvas.width : worldWidth;
+    const gridHeight = tiled ? canvas.height : worldHeight;
+    const gridStart = (offset: number) =>
+      tiled ? ((offset % cell) + cell) % cell : offset;
+    for (let x = gridStart(camera.x); x <= gridWidth; x += cell) {
       context.beginPath();
-      context.moveTo(x * cell + 0.5, 0);
-      context.lineTo(x * cell + 0.5, level.height * cell);
+      context.moveTo(x + 0.5, 0);
+      context.lineTo(x + 0.5, gridHeight);
       context.stroke();
     }
-    for (let y = 0; y <= level.height; y++) {
+    for (let y = gridStart(camera.y); y <= gridHeight; y += cell) {
       context.beginPath();
-      context.moveTo(0, y * cell + 0.5);
-      context.lineTo(level.width * cell, y * cell + 0.5);
+      context.moveTo(0, y + 0.5);
+      context.lineTo(gridWidth, y + 0.5);
       context.stroke();
     }
 
     [...level.walls, ...state.bricks].forEach((w) => rect(w, COLORS.wall, 0));
 
+    context.fillStyle = getFoodColor();
     state.targets.forEach((t) => {
-      context.fillStyle = getFoodColor();
-      context.beginPath();
-      context.arc(
-        t.x * cell + cell / 2,
-        t.y * cell + cell / 2,
-        cell * 0.3,
-        0,
-        Math.PI * 2,
-      );
-      context.fill();
+      screenPositions(t).forEach(({ x, y }) => {
+        context.beginPath();
+        context.arc(x + cell / 2, y + cell / 2, cell * 0.3, 0, Math.PI * 2);
+        context.fill();
+      });
     });
 
     state.players.forEach((player) => {
