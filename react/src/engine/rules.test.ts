@@ -6,6 +6,8 @@ import {
   createState,
   foodMovesOnTick,
   freeCells,
+  mirror,
+  yinyangSpawns,
   moveTargets,
   isFree,
   movePlayer,
@@ -20,7 +22,9 @@ import {
   REVERSE_PAUSE_TICKS,
   type GameState,
   type Level,
+  type Direction,
   type Player,
+  type Point,
 } from "./types.ts";
 
 const level: Level = {
@@ -525,12 +529,74 @@ describe("mode moving", () => {
     expect(step(defaultState, {}, () => 0).targets[0]).toEqual(target);
   });
 
-  it("bouge 2 ticks sur 3 (2/3 de la vitesse du serpent)", () => {
+  it("bouge 1 tick sur 2 (1/2 de la vitesse du serpent)", () => {
     expect([1, 2, 3, 4, 5, 6].map(foodMovesOnTick)).toEqual([
-      true, true, false, true, true, false,
+      true, false, true, false, true, false,
     ]);
     const target = { x: 5, y: 3 };
-    const paused = step({ ...moving(), tick: 2, targets: [target] }, {}, () => 0);
+    const paused = step({ ...moving(), tick: 1, targets: [target] }, {}, () => 0);
     expect(paused.targets[0]).toEqual(target);
+  });
+});
+
+describe("mode yinyang", () => {
+  const open: Level = {
+    name: "ouvert",
+    width: 8,
+    height: 6,
+    walls: [],
+    spawns: [
+      { x: 1, y: 1, direction: "right" },
+      { x: 6, y: 4, direction: "left" },
+      { x: 6, y: 1, direction: "down" },
+    ],
+  };
+
+  function yinyang(trail: Point[], direction: Direction = "right"): GameState {
+    const state = { ...createState(open, [setups[0]], "yinyang"), status: "running" as const };
+    return { ...state, players: [{ ...state.players[0], trail, direction }] };
+  }
+
+  it("calcule le symétrique par rapport au centre", () => {
+    expect(mirror(open, { x: 1, y: 1 })).toEqual({ x: 6, y: 4 });
+    expect(mirror(open, { x: 0, y: 5 })).toEqual({ x: 7, y: 0 });
+  });
+
+  it("le reflet bloque les cases et part dans le sens opposé", () => {
+    const state = yinyang([{ x: 1, y: 1 }]);
+    expect(isFree(state, { x: 6, y: 4 })).toBe(false);
+    const moved = movePlayer(state, state.players[0], undefined);
+    expect(moved.trail[0]).toEqual({ x: 2, y: 1 });
+    expect(mirror(open, moved.trail[0])).toEqual({ x: 5, y: 4 });
+  });
+
+  it("perd quand le serpent rentre dans son reflet", () => {
+    // Serpent (4,2)←(4,3) qui monte ; son reflet occupe (3,3) et (3,2).
+    const state = yinyang([{ x: 4, y: 2 }, { x: 4, y: 3 }], "up");
+    expect(movePlayer(state, state.players[0], "left").alive).toBe(false);
+    expect(movePlayer(state, state.players[0], "right").alive).toBe(true);
+  });
+
+  it("perd quand le reflet rentre dans un mur", () => {
+    const walled = { ...open, walls: [{ x: 4, y: 4 }] };
+    const state = {
+      ...yinyang([{ x: 2, y: 1 }]),
+      level: walled,
+    };
+    // La tête va en (3,1), son reflet en (4,4) : un mur.
+    expect(movePlayer(state, state.players[0], undefined).alive).toBe(false);
+  });
+
+  it("le reflet peut manger la nourriture", () => {
+    const state = { ...yinyang([{ x: 1, y: 1 }]), targets: [{ x: 5, y: 4 }] };
+    const next = step(state, {}, () => 0.5);
+    expect(next.players[0].score).toBe(1);
+    expect(next.targets.some((t) => samePoint(t, { x: 5, y: 4 }))).toBe(false);
+  });
+
+  it("n'utilise pas un point d'apparition qui est le reflet d'un autre", () => {
+    expect(yinyangSpawns(open)).toEqual([open.spawns[0], open.spawns[2]]);
+    const state = createState(open, setups, "yinyang");
+    expect(state.players[1].trail[0]).toEqual({ x: 6, y: 1 });
   });
 });

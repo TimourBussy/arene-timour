@@ -12,6 +12,7 @@ J'ai fait le choix de prolonger le jeu snake. Ce prolongement ajoute de nombreux
 - Scrolling : le serpent commence son voyage avec la tête au centre (contrairement aux autres modes où il apparaît en haut à gauche). Ici, le serpent reste au centre, c'est la map autour de lui qui bouge à l'infini. Grandissez suffisamment et vous pourrez vous voir plusieurs fois ! En multijoueur, c'est le player 1 qui est centré.
 - Reverse : lorsque le serpent mange une nourriture, sa tête se téléporte à la place de sa queue et il repart dans le sens inverse.
 - Moving : les nourritures bougent elles aussi, de manière aléatoire.
+- Yinyang : le serpent apparaît 2 fois, lui et son reflet symétrique par rapport au centre de la map. Quand le serpent va vers la droite, son reflet va vers la gauche (et quand il monte, son reflet descend). Le reflet peut manger lui aussi, mais si l'un des deux rentre dans l'autre (ou dans un mur), c'est perdu.
 
 ## 2. Architecture
 
@@ -50,3 +51,4 @@ Redesigner le serpent pour que ça ne soit pas simplement des carrés, remplacer
 | Mode scrolling      | 15      |
 | Mode reverse        | 15      |
 | Mode moving         | 20      |
+| Mode yinyang        | 15      |

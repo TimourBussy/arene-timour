@@ -10,6 +10,7 @@ import {
   type Player,
   type PlayerSetup,
   type Point,
+  type Spawn,
 } from "./types.ts";
 
 export function opposite(direction: Direction): Direction {
@@ -68,6 +69,20 @@ export function stepFrom(
   return state.mode === "scrolling" ? wrap(state.level, next) : next;
 }
 
+export function mirror(level: Level, p: Point): Point {
+  return { x: level.width - 1 - p.x, y: level.height - 1 - p.y };
+}
+
+export function mirroredTrail(state: GameState, player: Player): Point[] {
+  return state.mode === "yinyang"
+    ? player.trail.map((p) => mirror(state.level, p))
+    : [];
+}
+
+export function heads(state: GameState, player: Player): Point[] {
+  return [player.trail[0], ...mirroredTrail(state, player).slice(0, 1)];
+}
+
 export function samePoint(a: Point, b: Point): boolean {
   return a.x === b.x && a.y === b.y;
 }
@@ -100,7 +115,9 @@ export function isFree(state: GameState, p: Point): boolean {
   if (state.level.walls.some((w) => samePoint(w, p))) return false;
   if (state.bricks.some((brick) => samePoint(brick, p))) return false;
   return !state.players.some((player) =>
-    solidSegments(state.mode, player).some((segment) => samePoint(segment, p)),
+    [...solidSegments(state.mode, player), ...mirroredTrail(state, player)].some(
+      (segment) => samePoint(segment, p),
+    ),
   );
 }
 
@@ -115,9 +132,11 @@ export function freeCells(state: GameState): Point[] {
     .filter(
       (p) =>
         !state.players.some((player) =>
-          [...player.trail, ...(player.portalTrail ?? [])].some((segment) =>
-            samePoint(segment, p),
-          ),
+          [
+            ...player.trail,
+            ...(player.portalTrail ?? []),
+            ...mirroredTrail(state, player),
+          ].some((segment) => samePoint(segment, p)),
         ),
     );
 }
@@ -171,10 +190,19 @@ export function movePlayer(
       ? wanted
       : player.direction;
   const entry = stepFrom(state, player.trail[0], direction);
-  const enteredFood = state.targets.some((target) => samePoint(target, entry));
+  const yinyang = state.mode === "yinyang";
+  const enteredFood = state.targets.some(
+    (target) =>
+      samePoint(target, entry) ||
+      (yinyang && samePoint(target, mirror(state.level, entry))),
+  );
   const teleported = enteredFood && portalExit !== undefined;
   const head = teleported ? stepFrom(state, portalExit, direction) : entry;
-  if (!isFree(state, head)) return { ...player, direction, alive: false };
+  const mirrorHead = mirror(state.level, head);
+  const mirrorDies =
+    yinyang && (!isFree(state, mirrorHead) || samePoint(head, mirrorHead));
+  if (!isFree(state, head) || mirrorDies)
+    return { ...player, direction, alive: false };
   const score = enteredFood ? player.score + 1 : player.score;
   const trail = teleported
     ? [head]
@@ -268,6 +296,18 @@ export function centeredTrail(
   return undefined;
 }
 
+export function yinyangSpawns(level: Level): readonly Spawn[] {
+  const kept = level.spawns.reduce<Spawn[]>(
+    (acc, spawn) =>
+      acc.some((k) => samePoint(mirror(level, k), spawn)) ||
+      samePoint(mirror(level, spawn), spawn)
+        ? acc
+        : [...acc, spawn],
+    [],
+  );
+  return kept.length > 0 ? kept : level.spawns;
+}
+
 export function createState(
   baseLevel: Level,
   setups: readonly PlayerSetup[],
@@ -275,8 +315,9 @@ export function createState(
 ): GameState {
   const level =
     mode === "scrolling" ? withoutBorderWalls(baseLevel) : baseLevel;
+  const spawns = mode === "yinyang" ? yinyangSpawns(level) : level.spawns;
   const players = setups.map((setup, i): Player => {
-    const spawn = level.spawns[i % level.spawns.length];
+    const spawn = spawns[i % spawns.length];
     const centered =
       mode === "scrolling" && i === 0
         ? centeredTrail(level, level.spawns.slice(1, setups.length))
@@ -351,18 +392,25 @@ export function step(
   const players = moved.map((p) => {
     if (!p.alive) return p;
     const collision = moved.some(
-      (o) => o !== p && o.alive && samePoint(o.trail[0], p.trail[0]),
+      (o) =>
+        o !== p &&
+        o.alive &&
+        heads(state, o).some((h) =>
+          heads(state, p).some((ph) => samePoint(h, ph)),
+        ),
     );
     return collision ? { ...p, alive: false } : p;
   });
 
-  const heads = players.filter((p) => p.alive).map((p) => p.trail[0]);
+  const aliveHeads = players
+    .filter((p) => p.alive)
+    .flatMap((p) => heads(state, p));
   const targets =
     state.mode === "portals"
       ? state.targets.filter(
           (_, index) => !consumedPortalPairs.has(Math.floor(index / 2) * 2),
         )
-      : state.targets.filter((t) => !heads.some((h) => samePoint(h, t)));
+      : state.targets.filter((t) => !aliveHeads.some((h) => samePoint(h, t)));
 
   const afterMove: GameState = { ...state, players, targets, tick: state.tick + 1 };
   const next = withTargets(

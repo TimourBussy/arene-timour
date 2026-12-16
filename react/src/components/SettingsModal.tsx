@@ -13,6 +13,7 @@ import {
   GiBrickWall,
   GiCheeseWedge,
   GiPortal,
+  GiYinYang,
 } from "react-icons/gi";
 import type { GameMode } from "../engine/types.ts";
 import { IoMdInfinite } from "react-icons/io";
@@ -36,6 +37,7 @@ const modeCarouselItems: { icon: IconType; mode: GameMode }[] = [
   { icon: IoMdInfinite, mode: "scrolling" },
   { icon: FaRightLeft, mode: "reverse" },
   { icon: GiBatwingEmblem, mode: "moving" },
+  { icon: GiYinYang, mode: "yinyang" },
 ];
 
 export function SettingsModal({

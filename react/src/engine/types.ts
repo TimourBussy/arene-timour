@@ -38,7 +38,8 @@ export type GameMode =
   | "dotted"
   | "scrolling"
   | "reverse"
-  | "moving";
+  | "moving"
+  | "yinyang";
 
 export type GameState = {
   readonly level: Level;

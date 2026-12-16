@@ -1,6 +1,6 @@
 // Rendu de l'état sur un canvas. Le renderer lit l'état, il ne le modifie jamais.
 
-import { isSolidSegment } from "./engine/rules.ts";
+import { isSolidSegment, mirroredTrail } from "./engine/rules.ts";
 import type { GameState, Point } from "./engine/types.ts";
 
 export const DEFAULT_FOOD_COLOR = "#ffd166";
@@ -114,6 +114,9 @@ export function createRenderer(
         if (isSolidSegment(state.mode, player, i))
           rect(p, player.color, i === 0 ? 1 : 3);
       });
+      mirroredTrail(state, player).forEach((p, i) =>
+        rect(p, player.color, i === 0 ? 1 : 3),
+      );
       context.globalAlpha = 1;
     });
   };
