@@ -14,7 +14,11 @@ export type Presence = {
   readonly color: string
   readonly ready: boolean
   readonly cursor?: { readonly x: number; readonly y: number }
+  readonly position?: GeoPosition
 }
+
+/** Une position géographique partagée : latitude, longitude, précision en mètres. */
+export type GeoPosition = { readonly lat: number; readonly lon: number; readonly accuracy: number }
 
 // ----- Client → serveur -----------------------------------------------------------------------
 
@@ -25,6 +29,7 @@ export type ClientMessage =
   | { readonly type: 'cursor'; readonly x: number; readonly y: number }
   | { readonly type: 'start'; readonly levelFile: string }
   | { readonly type: 'turn'; readonly direction: Direction }
+  | { readonly type: 'position'; readonly position: GeoPosition }
 
 const ROOM_CODE = /^[a-z0-9-]{1,16}$/
 const COLOR = /^#[0-9a-f]{6}$/i
@@ -64,9 +69,25 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return typeof data.levelFile === 'string' ? { type: 'start', levelFile: data.levelFile } : null
     case 'turn':
       return isDirection(data.direction) ? { type: 'turn', direction: data.direction } : null
+    case 'position':
+      return isGeoPosition(data.position) ? { type: 'position', position: data.position } : null
     default:
       return null
   }
+}
+
+export function isGeoPosition(value: unknown): value is GeoPosition {
+  return (
+    isRecord(value) &&
+    typeof value.lat === 'number' &&
+    value.lat >= -90 &&
+    value.lat <= 90 &&
+    typeof value.lon === 'number' &&
+    value.lon >= -180 &&
+    value.lon <= 180 &&
+    typeof value.accuracy === 'number' &&
+    value.accuracy >= 0
+  )
 }
 
 // ----- Serveur → client -----------------------------------------------------------------------

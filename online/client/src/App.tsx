@@ -29,7 +29,7 @@ export function App() {
 
       {mode === 'solo' && session.screen === 'lobby' && <LobbyScreen />}
       {mode === 'solo' && session.screen === 'playing' && (
-        <GameScene level={session.level} players={session.players} onOver={(final) => dispatch({ type: 'finish', final })} />
+        <GameScene level={session.level} players={session.players} bots={session.bots} onOver={(final) => dispatch({ type: 'finish', final })} />
       )}
       {mode === 'solo' && session.screen === 'over' && <OverScreen session={session} />}
     </SessionContext>

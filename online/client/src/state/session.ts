@@ -11,22 +11,21 @@ export type PlayerDraft = {
   readonly ready: boolean
 }
 
+export type BotSettings = { readonly count: number; readonly depth: number; readonly mode: 'main' | 'worker' }
+
+type Common = { readonly players: readonly PlayerDraft[]; readonly levelFile: string; readonly bots: BotSettings }
+
 export type Session =
-  | { readonly screen: 'lobby'; readonly players: readonly PlayerDraft[]; readonly levelFile: string }
-  | { readonly screen: 'playing'; readonly players: readonly PlayerDraft[]; readonly levelFile: string; readonly level: Level }
-  | {
-      readonly screen: 'over'
-      readonly players: readonly PlayerDraft[]
-      readonly levelFile: string
-      readonly level: Level
-      readonly final: GameState
-    }
+  | (Common & { readonly screen: 'lobby' })
+  | (Common & { readonly screen: 'playing'; readonly level: Level })
+  | (Common & { readonly screen: 'over'; readonly level: Level; readonly final: GameState })
 
 export type SessionAction =
   | { readonly type: 'addPlayer'; readonly name: string; readonly color: string }
   | { readonly type: 'removePlayer'; readonly id: string }
   | { readonly type: 'toggleReady'; readonly id: string }
   | { readonly type: 'chooseLevel'; readonly levelFile: string }
+  | { readonly type: 'setBots'; readonly bots: Partial<BotSettings> }
   | { readonly type: 'start'; readonly level: Level }
   | { readonly type: 'finish'; readonly final: GameState }
   | { readonly type: 'backToLobby' }
@@ -37,6 +36,7 @@ export const initialSession: Session = {
   screen: 'lobby',
   players: [{ id: 'p1', name: 'Joueur 1', color: '#61dafb', ready: false }],
   levelFile: 'arena.json',
+  bots: { count: 0, depth: 2, mode: 'worker' },
 }
 
 let nextId = 2
@@ -57,17 +57,15 @@ export function sessionReducer(session: Session, action: SessionAction): Session
       }
     case 'chooseLevel':
       return { ...session, levelFile: action.levelFile }
+    case 'setBots':
+      return { ...session, bots: { ...session.bots, ...action.bots } }
     case 'start':
-      return { screen: 'playing', players: session.players, levelFile: session.levelFile, level: action.level }
+      return { ...session, screen: 'playing', level: action.level }
     case 'finish':
       if (session.screen !== 'playing') return session
       return { ...session, screen: 'over', final: action.final }
     case 'backToLobby':
-      return {
-        screen: 'lobby',
-        players: session.players.map((p) => ({ ...p, ready: false })),
-        levelFile: session.levelFile,
-      }
+      return { ...session, screen: 'lobby', players: session.players.map((p) => ({ ...p, ready: false })) }
   }
 }
 

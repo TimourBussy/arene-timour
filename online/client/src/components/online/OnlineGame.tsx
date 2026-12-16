@@ -12,21 +12,21 @@ export function OnlineGame({ state, you, onTurn }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawRef = useRef<((state: GameState) => void) | null>(null)
 
+  // Le renderer est créé une fois par niveau (la taille des cases en dépend).
   useEffect(() => {
     const canvas = canvasRef.current
     if (canvas === null) return
-    const draw = createRenderer(canvas, state)
-    drawRef.current = draw
-    draw(state)
-    return () => {
-      drawRef.current = null
-    }
+    drawRef.current = createRenderer(canvas, state)
+    drawRef.current(state)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- volontaire : dépend du niveau, pas de chaque tick
   }, [state.level])
 
+  // À chaque nouvel état reçu, on redessine.
   useEffect(() => {
     drawRef.current?.(state)
   }, [state])
 
+  // Flèches et ZQSD pilotent le même joueur : nous.
   useEffect(() => {
     const unbindArrows = bindKeyboard(onTurn, ARROWS)
     const unbindWasd = bindKeyboard(onTurn, WASD)

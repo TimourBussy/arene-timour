@@ -33,6 +33,36 @@ export function LobbyScreen() {
       <section className="panel">
         <LevelPicker value={session.levelFile} onChange={(levelFile) => dispatch({ type: 'chooseLevel', levelFile })} />
         <div className="row">
+          <label className="row">
+            <span className="muted">Bots</span>
+            <select value={session.bots.count} onChange={(e) => dispatch({ type: 'setBots', bots: { count: Number(e.target.value) } })}>
+              {[0, 1, 2, 3, 4, 6].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="row">
+            <span className="muted">Profondeur</span>
+            <input
+              type="range"
+              min={1}
+              max={7}
+              value={session.bots.depth}
+              onChange={(e) => dispatch({ type: 'setBots', bots: { depth: Number(e.target.value) } })}
+            />
+            <span>{session.bots.depth}</span>
+          </label>
+          <label className="row">
+            <span className="muted">Calcul</span>
+            <select value={session.bots.mode} onChange={(e) => dispatch({ type: 'setBots', bots: { mode: e.target.value === 'main' ? 'main' : 'worker' } })}>
+              <option value="main">thread principal</option>
+              <option value="worker">Web Worker</option>
+            </select>
+          </label>
+        </div>
+        <div className="row">
           <button className="primary" onClick={start} disabled={!canStart}>
             {loading ? 'Chargement…' : 'Lancer la partie'}
           </button>

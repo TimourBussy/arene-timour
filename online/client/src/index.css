@@ -37,3 +37,7 @@ score-board { font-variant-numeric: tabular-nums; }
 .chat-lines li.mine strong { color: var(--accent); }
 .cursor-area { position: relative; display: grid; gap: 12px; }
 .cursor { position: absolute; pointer-events: none; font-size: 0.8rem; transform: translate(-4px, -4px); white-space: nowrap; }
+
+/* Carte */
+.map { display: grid; gap: 6px; }
+.leaflet-container { border-radius: 8px; border: 1px solid var(--line); background: #0d1220; }

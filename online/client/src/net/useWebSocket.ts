@@ -23,56 +23,41 @@ export function useWebSocket(onMessage: (message: ServerMessage) => void) {
   const socketRef = useRef<WebSocket | null>(null)
   const handleMessage = useEffectEvent(onMessage)
 
-  // ACTIVITÉ S7 (connexion) puis S8 (reconnexion) :
-  //   1. Créer `new WebSocket(socketUrl())`, la garder dans socketRef.current.
-  //   2. onopen → setStatus('open') ; onmessage → parseServerMessage(event.data), ignorer null (console.warn),
-  //      sinon handleMessage(message) ; onclose → setStatus('closed'), socketRef.current = null ; onerror → socket.close().
-  //   3. Nettoyage : fermer la connexion au démontage (et ne pas se reconnecter dans ce cas).
-  //   4. S8 : à la fermeture non voulue, réessayer après 1 s, 2 s, 4 s… (max 8 s) ; remettre le compteur à 0 à l'ouverture.
   useEffect(() => {
-    let socket: WebSocket | null = null
-    let retryTimer: ReturnType<typeof setTimeout> | undefined
     let attempt = 0
-    let disposed = false
+    let closedByUs = false
+    let retry: ReturnType<typeof setTimeout> | undefined
 
     const connect = (): void => {
-      const current = new WebSocket(socketUrl())
-      socket = current
-      socketRef.current = current
       setStatus('connecting')
+      const socket = new WebSocket(socketUrl())
+      socketRef.current = socket
 
-      current.onopen = () => {
+      socket.onopen = () => {
         attempt = 0
         setStatus('open')
       }
-      current.onmessage = (event: MessageEvent) => {
-        const message = typeof event.data === 'string' ? parseServerMessage(event.data) : null
-        if (message === null) {
-          console.warn('Message serveur ignoré :', event.data)
-          return
-        }
-        handleMessage(message)
+      socket.onmessage = (event: MessageEvent<string>) => {
+        const message = parseServerMessage(event.data)
+        if (message === null) console.warn('Message serveur ignoré', event.data)
+        else handleMessage(message)
       }
-      current.onclose = () => {
-        if (socketRef.current === current) socketRef.current = null
+      socket.onclose = () => {
         setStatus('closed')
-        if (disposed) return
+        socketRef.current = null
+        if (closedByUs) return
         const delay = Math.min(1000 * 2 ** attempt, 8000)
-        attempt++
-        retryTimer = setTimeout(connect, delay)
+        attempt += 1
+        retry = setTimeout(connect, delay)
       }
-      current.onerror = () => current.close()
+      socket.onerror = () => socket.close()
     }
 
     connect()
-
     return () => {
-      disposed = true
-      clearTimeout(retryTimer)
-      if (socket === null) return
-      socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null
-      if (socketRef.current === socket) socketRef.current = null
-      socket.close()
+      closedByUs = true
+      clearTimeout(retry)
+      socketRef.current?.close()
     }
   }, [])
 
