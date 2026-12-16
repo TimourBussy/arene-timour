@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
   FaArrowLeft,
   FaDice,
+  FaKey,
   FaPlay,
   FaRightLeft,
   FaRotateLeft,
@@ -38,6 +39,7 @@ const modeCarouselItems: { icon: IconType; mode: GameMode }[] = [
   { icon: FaRightLeft, mode: "reverse" },
   { icon: GiBatwingEmblem, mode: "moving" },
   { icon: GiYinYang, mode: "yinyang" },
+  { icon: FaKey, mode: "key" },
 ];
 
 export function SettingsModal({

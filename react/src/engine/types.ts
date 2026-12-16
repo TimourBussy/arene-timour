@@ -25,7 +25,6 @@ export type Player = PlayerSetup & {
   readonly alive: boolean;
   readonly score: number;
   readonly moves: number;
-  /** Ticks restants pendant lesquels le serpent reste immobile (mode reverse). */
   readonly frozen?: number;
 };
 
@@ -39,13 +38,16 @@ export type GameMode =
   | "scrolling"
   | "reverse"
   | "moving"
-  | "yinyang";
+  | "yinyang"
+  | "key";
 
 export type GameState = {
   readonly level: Level;
   readonly players: readonly Player[];
   readonly targets: readonly Point[];
   readonly bricks: readonly Point[];
+  readonly keys: readonly Point[];
+  readonly locks: readonly Point[];
   readonly mode: GameMode;
   readonly tick: number;
   readonly status: Status;

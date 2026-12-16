@@ -114,6 +114,7 @@ export function isFree(state: GameState, p: Point): boolean {
   if (!inside(state.level, p)) return false;
   if (state.level.walls.some((w) => samePoint(w, p))) return false;
   if (state.bricks.some((brick) => samePoint(brick, p))) return false;
+  if (state.locks.some((lock) => samePoint(lock, p))) return false;
   return !state.players.some((player) =>
     [...solidSegments(state.mode, player), ...mirroredTrail(state, player)].some(
       (segment) => samePoint(segment, p),
@@ -129,6 +130,7 @@ export function freeCells(state: GameState): Point[] {
     .flat()
     .filter((p) => isFree(state, p))
     .filter((p) => !state.targets.some((t) => samePoint(t, p)))
+    .filter((p) => !state.keys.some((k) => samePoint(k, p)))
     .filter(
       (p) =>
         !state.players.some((player) =>
@@ -238,14 +240,57 @@ export function foodMovesOnTick(tick: number): boolean {
   return tick % 2 !== 0;
 }
 
+export function spawnKeyAndLock(
+  state: GameState,
+  random: () => number,
+): GameState {
+  const keyCells = freeCells(state);
+  if (keyCells.length === 0) return state;
+  const key = keyCells[Math.floor(random() * keyCells.length)];
+  const withKey = { ...state, keys: [...state.keys, key] };
+  const near = (p: Point) =>
+    state.players.some(
+      (player) =>
+        player.alive &&
+        heads(state, player).some(
+          (h) => Math.abs(h.x - p.x) + Math.abs(h.y - p.y) <= 2,
+        ),
+    );
+  const lockCells = freeCells(withKey);
+  const safeCells = lockCells.filter((p) => !near(p));
+  const cells = safeCells.length > 0 ? safeCells : lockCells;
+  if (cells.length === 0) return state;
+  const lock = cells[Math.floor(random() * cells.length)];
+  return { ...withKey, locks: [...state.locks, lock] };
+}
+
+export function collectKeys(state: GameState): GameState {
+  const aliveHeads = state.players
+    .filter((p) => p.alive)
+    .flatMap((p) => heads(state, p));
+  const collected = state.keys.map((k) =>
+    aliveHeads.some((h) => samePoint(h, k)),
+  );
+  if (!collected.includes(true)) return state;
+  return {
+    ...state,
+    keys: state.keys.filter((_, i) => !collected[i]),
+    locks: state.locks.filter((_, i) => !collected[i]),
+    targets: [...state.targets, ...state.locks.filter((_, i) => collected[i])],
+  };
+}
+
 export function withTargets(
   state: GameState,
   random: () => number,
   count = TARGET_COUNT,
 ): GameState {
   let next = state;
-  while (next.targets.length < count) {
-    const spawned = spawnTarget(next, random);
+  while (next.targets.length + next.keys.length < count) {
+    const spawned =
+      next.mode === "key"
+        ? spawnKeyAndLock(next, random)
+        : spawnTarget(next, random);
     if (spawned === next) break;
     next = spawned;
   }
@@ -336,6 +381,8 @@ export function createState(
     players,
     targets: [],
     bricks: [],
+    keys: [],
+    locks: [],
     mode,
     tick: 0,
     status: "idle",
@@ -412,7 +459,8 @@ export function step(
         )
       : state.targets.filter((t) => !aliveHeads.some((h) => samePoint(h, t)));
 
-  const afterMove: GameState = { ...state, players, targets, tick: state.tick + 1 };
+  const afterPlayers: GameState = { ...state, players, targets, tick: state.tick + 1 };
+  const afterMove = state.mode === "key" ? collectKeys(afterPlayers) : afterPlayers;
   const next = withTargets(
     state.mode === "moving" && foodMovesOnTick(afterMove.tick)
       ? moveTargets(afterMove, random)

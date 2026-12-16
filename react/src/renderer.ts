@@ -9,6 +9,8 @@ const COLORS = {
   background: "#141a2a",
   grid: "#1b2236",
   wall: "#3b4664",
+  lockRing: "#262e44",
+  key: "#ffd166",
 };
 
 export function createRenderer(
@@ -90,6 +92,21 @@ export function createRenderer(
     }
 
     [...level.walls, ...state.bricks].forEach((w) => rect(w, COLORS.wall, 0));
+
+    const ring = (p: Point, color: string, radius: number): void => {
+      context.strokeStyle = color;
+      context.lineWidth = Math.max(2, cell * 0.12);
+      screenPositions(p).forEach(({ x, y }) => {
+        context.beginPath();
+        context.arc(x + cell / 2, y + cell / 2, cell * radius, 0, Math.PI * 2);
+        context.stroke();
+      });
+    };
+    state.locks.forEach((lock) => {
+      rect(lock, COLORS.wall, 0);
+      ring(lock, COLORS.lockRing, 0.28);
+    });
+    state.keys.forEach((key) => ring(key, COLORS.key, 0.28));
 
     context.fillStyle = getFoodColor();
     state.targets.forEach((t) => {

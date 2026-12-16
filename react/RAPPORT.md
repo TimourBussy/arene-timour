@@ -13,6 +13,7 @@ J'ai fait le choix de prolonger le jeu snake. Ce prolongement ajoute de nombreux
 - Reverse : lorsque le serpent mange une nourriture, sa tête se téléporte à la place de sa queue et il repart dans le sens inverse.
 - Moving : les nourritures bougent elles aussi, de manière aléatoire.
 - Yinyang : le serpent apparaît 2 fois, lui et son reflet symétrique par rapport au centre de la map. Quand le serpent va vers la droite, son reflet va vers la gauche (et quand il monte, son reflet descend). Le reflet peut manger lui aussi, mais si l'un des deux rentre dans l'autre (ou dans un mur), c'est perdu.
+- Key : au lieu d'une nourriture, on a une clé (un cercle jaune) et un bloc verrouillé, qui compte comme un mur. Ramasser la clé supprime le bloc libérant une nourriture, qu'il faut ensuite aller manger.
 
 ## 2. Architecture
 
@@ -52,3 +53,4 @@ Redesigner le serpent pour que ça ne soit pas simplement des carrés, remplacer
 | Mode reverse        | 15      |
 | Mode moving         | 20      |
 | Mode yinyang        | 15      |
+| Mode key            | 15      |

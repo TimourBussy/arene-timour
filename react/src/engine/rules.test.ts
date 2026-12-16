@@ -5,7 +5,10 @@ import {
   addBricksForFood,
   createState,
   foodMovesOnTick,
+  collectKeys,
   freeCells,
+  spawnKeyAndLock,
+  withTargets,
   mirror,
   yinyangSpawns,
   moveTargets,
@@ -598,5 +601,55 @@ describe("mode yinyang", () => {
     expect(yinyangSpawns(open)).toEqual([open.spawns[0], open.spawns[2]]);
     const state = createState(open, setups, "yinyang");
     expect(state.players[1].trail[0]).toEqual({ x: 6, y: 1 });
+  });
+});
+
+describe("mode key", () => {
+  function keyMode(): GameState {
+    return { ...createState(level, [setups[0]], "key"), status: "running" };
+  }
+
+  it("fait apparaître une clé et une serrure à la place de la nourriture", () => {
+    const state = withTargets(keyMode(), () => 0.5);
+    expect(state.targets).toEqual([]);
+    expect(state.keys).toHaveLength(1);
+    expect(state.locks).toHaveLength(1);
+    expect(samePoint(state.keys[0], state.locks[0])).toBe(false);
+  });
+
+  it("ne place pas la serrure juste devant la tête", () => {
+    const state = spawnKeyAndLock(keyMode(), () => 0);
+    const head = state.players[0].trail[0];
+    const lock = state.locks[0];
+    expect(Math.abs(head.x - lock.x) + Math.abs(head.y - lock.y)).toBeGreaterThan(2);
+  });
+
+  it("la serrure compte comme un mur", () => {
+    const state = { ...keyMode(), keys: [{ x: 4, y: 4 }], locks: [{ x: 2, y: 1 }] };
+    expect(isFree(state, { x: 2, y: 1 })).toBe(false);
+    expect(movePlayer(state, state.players[0], undefined).alive).toBe(false);
+  });
+
+  it("ramasser la clé remplace la serrure par une nourriture, sans score", () => {
+    const state = { ...keyMode(), keys: [{ x: 2, y: 1 }], locks: [{ x: 4, y: 3 }] };
+    const next = step(state, {}, () => 0.5);
+    expect(next.players[0].score).toBe(0);
+    expect(next.keys).toEqual([]);
+    expect(next.locks).toEqual([]);
+    expect(next.targets).toEqual([{ x: 4, y: 3 }]);
+  });
+
+  it("manger la nourriture fait réapparaître une clé et une serrure", () => {
+    const state = { ...keyMode(), targets: [{ x: 2, y: 1 }] };
+    const next = step(state, {}, () => 0.5);
+    expect(next.players[0].score).toBe(1);
+    expect(next.targets).toEqual([]);
+    expect(next.keys).toHaveLength(1);
+    expect(next.locks).toHaveLength(1);
+  });
+
+  it("collectKeys ne fait rien si aucune tête n'est sur une clé", () => {
+    const state = { ...keyMode(), keys: [{ x: 4, y: 4 }], locks: [{ x: 4, y: 3 }] };
+    expect(collectKeys(state)).toBe(state);
   });
 });

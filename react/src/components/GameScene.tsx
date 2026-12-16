@@ -151,6 +151,7 @@ export function GameScene({
       "reverse",
       "moving",
       "yinyang",
+      "key",
     ];
     changeFoodColor(color);
     setDraftMode(modes[Math.floor(Math.random() * modes.length)]);
