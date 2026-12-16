@@ -13,6 +13,7 @@ import {
   GiBatwingEmblem,
   GiBrickWall,
   GiCheeseWedge,
+  GiWoodenCrate,
   GiPortal,
   GiYinYang,
 } from "react-icons/gi";
@@ -40,6 +41,7 @@ const modeCarouselItems: { icon: IconType; mode: GameMode }[] = [
   { icon: GiBatwingEmblem, mode: "moving" },
   { icon: GiYinYang, mode: "yinyang" },
   { icon: FaKey, mode: "key" },
+  { icon: GiWoodenCrate, mode: "blocks" },
 ];
 
 export function SettingsModal({

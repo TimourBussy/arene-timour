@@ -11,6 +11,8 @@ const COLORS = {
   wall: "#3b4664",
   lockRing: "#262e44",
   key: "#ffd166",
+  hole: "#222b42",
+  holeBorder: "#3a4560",
 };
 
 export function createRenderer(
@@ -107,6 +109,17 @@ export function createRenderer(
       ring(lock, COLORS.lockRing, 0.28);
     });
     state.keys.forEach((key) => ring(key, COLORS.key, 0.28));
+
+    state.holes.forEach((hole) => {
+      rect(hole, COLORS.hole, 0);
+      context.strokeStyle = COLORS.holeBorder;
+      context.lineWidth = Math.max(2, cell * 0.1);
+      const inset = cell * 0.22;
+      screenPositions(hole).forEach(({ x, y }) =>
+        context.strokeRect(x + inset, y + inset, cell - 2 * inset, cell - 2 * inset),
+      );
+    });
+    state.boxes.forEach((box) => rect(box, getFoodColor(), 1));
 
     context.fillStyle = getFoodColor();
     state.targets.forEach((t) => {

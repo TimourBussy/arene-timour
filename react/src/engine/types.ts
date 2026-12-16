@@ -39,7 +39,8 @@ export type GameMode =
   | "reverse"
   | "moving"
   | "yinyang"
-  | "key";
+  | "key"
+  | "blocks";
 
 export type GameState = {
   readonly level: Level;
@@ -48,6 +49,8 @@ export type GameState = {
   readonly bricks: readonly Point[];
   readonly keys: readonly Point[];
   readonly locks: readonly Point[];
+  readonly boxes: readonly Point[];
+  readonly holes: readonly Point[];
   readonly mode: GameMode;
   readonly tick: number;
   readonly status: Status;

@@ -13,6 +13,8 @@ import {
   type Spawn,
 } from "./types.ts";
 
+const DIRECTIONS: readonly Direction[] = ["up", "down", "left", "right"];
+
 export function opposite(direction: Direction): Direction {
   switch (direction) {
     case "up":
@@ -115,6 +117,7 @@ export function isFree(state: GameState, p: Point): boolean {
   if (state.level.walls.some((w) => samePoint(w, p))) return false;
   if (state.bricks.some((brick) => samePoint(brick, p))) return false;
   if (state.locks.some((lock) => samePoint(lock, p))) return false;
+  if (state.boxes.some((box) => samePoint(box, p))) return false;
   return !state.players.some((player) =>
     [...solidSegments(state.mode, player), ...mirroredTrail(state, player)].some(
       (segment) => samePoint(segment, p),
@@ -131,6 +134,7 @@ export function freeCells(state: GameState): Point[] {
     .filter((p) => isFree(state, p))
     .filter((p) => !state.targets.some((t) => samePoint(t, p)))
     .filter((p) => !state.keys.some((k) => samePoint(k, p)))
+    .filter((p) => !state.holes.some((h) => samePoint(h, p)))
     .filter(
       (p) =>
         !state.players.some((player) =>
@@ -177,11 +181,101 @@ export function addBricksForFood(
   return { state: next, foodsConsumed: totalFoods };
 }
 
+/** La direction prise ce tick : celle demandée, sauf demi-tour impossible. */
+export function resolvedDirection(
+  player: Player,
+  wanted: Direction | undefined,
+): Direction {
+  return wanted !== undefined && wanted !== opposite(player.direction)
+    ? wanted
+    : player.direction;
+}
+
+/** Retire d'une liste l'élément à l'indice donné. */
+function without<T>(items: readonly T[], index: number): T[] {
+  return items.filter((_, i) => i !== index);
+}
+
+/**
+ * Mode blocks : chaque serpent qui avance sur un bloc le pousse d'une case.
+ * Poussé dans son trou, le bloc et le trou disparaissent et le serpent marque.
+ * Si le bloc ne peut pas avancer (mur, brique, serpent, autre bloc), le serpent meurt.
+ */
+export function pushBoxes(
+  state: GameState,
+  inputs: Inputs,
+): {
+  readonly state: GameState;
+  readonly scorers: ReadonlySet<string>;
+  readonly crushed: ReadonlySet<string>;
+} {
+  const scorers = new Set<string>();
+  const crushed = new Set<string>();
+  let current = state;
+  state.players.forEach((player) => {
+    if (!player.alive || player.frozen) return;
+    const direction = resolvedDirection(player, inputs[player.id]);
+    const entry = stepFrom(current, player.trail[0], direction);
+    const index = current.boxes.findIndex((box) => samePoint(box, entry));
+    if (index < 0) return;
+    const destination = stepFrom(current, entry, direction);
+    if (samePoint(destination, current.holes[index])) {
+      scorers.add(player.id);
+      current = {
+        ...current,
+        boxes: without(current.boxes, index),
+        holes: without(current.holes, index),
+      };
+    } else if (isFree(current, destination)) {
+      current = {
+        ...current,
+        boxes: current.boxes.map((box, i) => (i === index ? destination : box)),
+      };
+    } else {
+      crushed.add(player.id);
+    }
+  });
+  return { state: current, scorers, crushed };
+}
+
+/**
+ * Mode blocks : ajoute un bloc et son trou. Le bloc a ses 4 voisins libres (pour
+ * pouvoir le pousser dans tous les sens) et n'apparaît pas à 2 cases ou moins d'une tête.
+ */
+export function spawnBoxAndHole(
+  state: GameState,
+  random: () => number,
+): GameState {
+  const free = freeCells(state);
+  const isOpen = (p: Point) => free.some((cell) => samePoint(cell, p));
+  const nearHead = (p: Point) =>
+    state.players.some(
+      (player) =>
+        player.alive &&
+        heads(state, player).some(
+          (h) => Math.abs(h.x - p.x) + Math.abs(h.y - p.y) <= 2,
+        ),
+    );
+  const pushable = free.filter(
+    (p) =>
+      !nearHead(p) && DIRECTIONS.every((d) => isOpen(stepFrom(state, p, d))),
+  );
+  const boxCells = pushable.length > 0 ? pushable : free;
+  if (boxCells.length === 0) return state;
+  const box = boxCells[Math.floor(random() * boxCells.length)];
+  const withBox = { ...state, boxes: [...state.boxes, box] };
+  const holeCells = freeCells(withBox);
+  if (holeCells.length === 0) return state;
+  const hole = holeCells[Math.floor(random() * holeCells.length)];
+  return { ...withBox, holes: [...state.holes, hole] };
+}
+
 export function movePlayer(
   state: GameState,
   player: Player,
   wanted: Direction | undefined,
   portalExit?: Point,
+  scored = false,
 ): Player {
   if (!player.alive) return player;
   if (player.frozen) {
@@ -193,7 +287,7 @@ export function movePlayer(
       : player.direction;
   const entry = stepFrom(state, player.trail[0], direction);
   const yinyang = state.mode === "yinyang";
-  const enteredFood = state.targets.some(
+  const enteredFood = scored || state.targets.some(
     (target) =>
       samePoint(target, entry) ||
       (yinyang && samePoint(target, mirror(state.level, entry))),
@@ -226,7 +320,7 @@ export function moveTargets(state: GameState, random: () => number): GameState {
   targets.forEach((target, index) => {
     const others = { ...state, targets: targets.filter((_, i) => i !== index) };
     const free = freeCells(others);
-    const options = (["up", "down", "left", "right"] as Direction[]).map((d) => stepFrom(state, target, d)).filter(
+    const options = DIRECTIONS.map((d) => stepFrom(state, target, d)).filter(
       (p) => free.some((cell) => samePoint(cell, p)),
     );
     if (options.length === 0) return;
@@ -286,11 +380,13 @@ export function withTargets(
   count = TARGET_COUNT,
 ): GameState {
   let next = state;
-  while (next.targets.length + next.keys.length < count) {
+  while (next.targets.length + next.keys.length + next.boxes.length < count) {
     const spawned =
       next.mode === "key"
         ? spawnKeyAndLock(next, random)
-        : spawnTarget(next, random);
+        : next.mode === "blocks"
+          ? spawnBoxAndHole(next, random)
+          : spawnTarget(next, random);
     if (spawned === next) break;
     next = spawned;
   }
@@ -383,6 +479,8 @@ export function createState(
     bricks: [],
     keys: [],
     locks: [],
+    boxes: [],
+    holes: [],
     mode,
     tick: 0,
     status: "idle",
@@ -396,8 +494,13 @@ export function step(
 ): GameState {
   if (state.status !== "running") return state;
 
+  const pushed =
+    state.mode === "blocks"
+      ? pushBoxes(state, inputs)
+      : { state, scorers: new Set<string>(), crushed: new Set<string>() };
   const consumedPortalPairs = new Set<number>();
   const moved = state.players.map((player) => {
+    if (pushed.crushed.has(player.id)) return { ...player, alive: false };
     let portalExit: Point | undefined;
     if (state.mode === "portals") {
       const requestedDirection = inputs[player.id];
@@ -417,7 +520,13 @@ export function step(
       }
     }
 
-    const nextPlayer = movePlayer(state, player, inputs[player.id], portalExit);
+    const nextPlayer = movePlayer(
+      pushed.state,
+      player,
+      inputs[player.id],
+      portalExit,
+      pushed.scorers.has(player.id),
+    );
     if (nextPlayer.score > player.score && portalExit) {
       const requestedDirection = inputs[player.id];
       const direction =
@@ -459,7 +568,12 @@ export function step(
         )
       : state.targets.filter((t) => !aliveHeads.some((h) => samePoint(h, t)));
 
-  const afterPlayers: GameState = { ...state, players, targets, tick: state.tick + 1 };
+  const afterPlayers: GameState = {
+    ...pushed.state,
+    players,
+    targets,
+    tick: state.tick + 1,
+  };
   const afterMove = state.mode === "key" ? collectKeys(afterPlayers) : afterPlayers;
   const next = withTargets(
     state.mode === "moving" && foodMovesOnTick(afterMove.tick)

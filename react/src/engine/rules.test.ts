@@ -7,6 +7,7 @@ import {
   foodMovesOnTick,
   collectKeys,
   freeCells,
+  spawnBoxAndHole,
   spawnKeyAndLock,
   withTargets,
   mirror,
@@ -651,5 +652,84 @@ describe("mode key", () => {
   it("collectKeys ne fait rien si aucune tête n'est sur une clé", () => {
     const state = { ...keyMode(), keys: [{ x: 4, y: 4 }], locks: [{ x: 4, y: 3 }] };
     expect(collectKeys(state)).toBe(state);
+  });
+});
+
+describe("mode blocks", () => {
+  const open: Level = {
+    name: "ouvert",
+    width: 8,
+    height: 6,
+    walls: [],
+    spawns: [{ x: 1, y: 1, direction: "right" }],
+  };
+
+  function blocks(boxes: Point[], holes: Point[]): GameState {
+    const state = createState(open, [setups[0]], "blocks");
+    return {
+      ...state,
+      status: "running",
+      players: [{ ...state.players[0], trail: [{ x: 1, y: 1 }] }],
+      boxes,
+      holes,
+    };
+  }
+
+  it("fait apparaître un bloc et un trou à la place de la nourriture", () => {
+    const state = withTargets(blocks([], []), () => 0.5);
+    expect(state.targets).toEqual([]);
+    expect(state.boxes).toHaveLength(1);
+    expect(state.holes).toHaveLength(1);
+  });
+
+  it("place le bloc loin de la tête, avec ses 4 voisins libres", () => {
+    const state = spawnBoxAndHole(blocks([], []), () => 0);
+    const [box] = state.boxes;
+    expect(Math.abs(box.x - 1) + Math.abs(box.y - 1)).toBeGreaterThan(2);
+    expect(box.x).toBeGreaterThan(0);
+    expect(box.y).toBeGreaterThan(0);
+    expect(box.x).toBeLessThan(open.width - 1);
+    expect(box.y).toBeLessThan(open.height - 1);
+  });
+
+  it("pousse le bloc d'une case", () => {
+    const next = step(blocks([{ x: 2, y: 1 }], [{ x: 6, y: 4 }]), {}, () => 0.5);
+    expect(next.players[0].alive).toBe(true);
+    expect(next.players[0].trail[0]).toEqual({ x: 2, y: 1 });
+    expect(next.boxes).toEqual([{ x: 3, y: 1 }]);
+  });
+
+  it("on peut passer sur le trou", () => {
+    const next = step(blocks([{ x: 5, y: 4 }], [{ x: 2, y: 1 }]), {}, () => 0.5);
+    expect(next.players[0].alive).toBe(true);
+    expect(next.players[0].trail[0]).toEqual({ x: 2, y: 1 });
+  });
+
+  it("pousser le bloc dans le trou marque 1 point et fait réapparaître un bloc et un trou", () => {
+    const next = step(blocks([{ x: 2, y: 1 }], [{ x: 3, y: 1 }]), {}, () => 0.5);
+    expect(next.players[0].score).toBe(1);
+    expect(next.boxes).toHaveLength(1);
+    expect(next.holes).toHaveLength(1);
+    expect(next.boxes[0]).not.toEqual({ x: 3, y: 1 });
+  });
+
+  it("meurt si le bloc ne peut plus être poussé", () => {
+    const state = blocks([{ x: 6, y: 1 }], [{ x: 3, y: 4 }]);
+    const player = { ...state.players[0], trail: [{ x: 5, y: 1 }] };
+    const againstWall = {
+      ...state,
+      level: { ...open, walls: [{ x: 7, y: 1 }] },
+      players: [player],
+    };
+    const next = step(againstWall, {}, () => 0.5);
+    expect(next.players[0].alive).toBe(false);
+    expect(next.boxes).toEqual([{ x: 6, y: 1 }]);
+  });
+
+  it("meurt aussi en poussant le bloc hors de la map", () => {
+    const state = blocks([{ x: 7, y: 1 }], [{ x: 3, y: 4 }]);
+    const player = { ...state.players[0], trail: [{ x: 6, y: 1 }] };
+    const next = step({ ...state, players: [player] }, {}, () => 0.5);
+    expect(next.players[0].alive).toBe(false);
   });
 });
