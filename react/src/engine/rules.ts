@@ -1,5 +1,9 @@
 import {
   BASE_LENGTH,
+  FOOD_LIGHT,
+  FOOD_LIGHT_DECAY,
+  SNAKE_LIGHT_DECAY,
+  SNAKE_LIGHT_GAIN,
   FLAG_TICKS,
   POISON_TICKS,
   STATUE_MAX_FRUITS,
@@ -423,6 +427,28 @@ export function updateStatues(
   return { ...state, statues: [...aged, ...created] };
 }
 
+/**
+ * Mode darkness : la lumière de chaque nourriture diminue à chaque tick jusqu'à
+ * s'éteindre (une nouvelle nourriture repart à FOOD_LIGHT). Chaque fruit mangé
+ * ajoute une case de lumière au serpent, qui la reperd progressivement.
+ */
+export function updateLights(state: GameState, before: GameState): GameState {
+  const foodLights = state.targets.map((target) => {
+    const index = before.targets.findIndex((t) => samePoint(t, target));
+    if (index < 0) return FOOD_LIGHT;
+    const light = before.foodLights[index] ?? FOOD_LIGHT;
+    return Math.max(0, light - FOOD_LIGHT_DECAY);
+  });
+  const players = state.players.map((player, i) => {
+    const ate = player.score - before.players[i].score;
+    const light =
+      Math.max(0, (player.light ?? 0) - SNAKE_LIGHT_DECAY) +
+      ate * SNAKE_LIGHT_GAIN;
+    return { ...player, light: light > 0 ? light : undefined };
+  });
+  return { ...state, foodLights, players };
+}
+
 export function movePlayer(
   state: GameState,
   player: Player,
@@ -655,6 +681,7 @@ export function createState(
     poisons: [],
     flags: [],
     statues: [],
+    foodLights: [],
     mode,
     tick: 0,
     status: "idle",
@@ -783,6 +810,8 @@ export function step(
     );
     for (let i = 0; i < eaten; i++) next = spawnFlag(next, random);
   }
+
+  if (state.mode === "darkness") next = updateLights(next, state);
 
   const status = next.players.some((p) => p.alive) ? "running" : "over";
   return { ...next, status };

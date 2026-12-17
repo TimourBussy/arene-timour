@@ -7,6 +7,7 @@ import {
   foodMovesOnTick,
   collectKeys,
   freeCells,
+  updateLights,
   openCells,
   reachableCells,
   updateStatues,
@@ -31,6 +32,9 @@ import {
 } from "./rules.ts";
 import {
   BASE_LENGTH,
+  FOOD_LIGHT,
+  FOOD_LIGHT_DECAY,
+  SNAKE_LIGHT_DECAY,
   FLAG_TICKS,
   POISON_TICKS,
   REVERSE_PAUSE_TICKS,
@@ -1062,5 +1066,67 @@ describe("mode statue", () => {
       status: "running",
     };
     expect(openCells(state)).toHaveLength(3);
+  });
+});
+
+describe("mode darkness", () => {
+  const open: Level = {
+    name: "ouvert",
+    width: 10,
+    height: 8,
+    walls: [],
+    spawns: [{ x: 1, y: 1, direction: "right" }],
+  };
+
+  function darkness(extra: Partial<GameState> = {}): GameState {
+    const state = createState(open, [setups[0]], "darkness");
+    return {
+      ...state,
+      status: "running",
+      players: [{ ...state.players[0], trail: [{ x: 3, y: 3 }], direction: "right" }],
+      ...extra,
+    };
+  }
+
+  it("la lumière de la nourriture rétrécit à chaque tick", () => {
+    let state = darkness({ targets: [{ x: 8, y: 6 }], foodLights: [FOOD_LIGHT] });
+    state = step(state, {}, () => 0.5);
+    expect(state.foodLights).toEqual([FOOD_LIGHT - FOOD_LIGHT_DECAY]);
+  });
+
+  it("jusqu'à disparaître complètement", () => {
+    let state = darkness({ targets: [{ x: 8, y: 6 }], foodLights: [FOOD_LIGHT_DECAY / 2] });
+    state = step(state, { a: "down" }, () => 0.5);
+    expect(state.foodLights).toEqual([0]);
+  });
+
+  it("une nouvelle nourriture apparaît avec une lumière pleine", () => {
+    const state = darkness({ targets: [{ x: 4, y: 3 }], foodLights: [0.2] });
+    const next = step(state, {}, () => 0.5);
+    expect(next.players[0].score).toBe(1);
+    expect(next.targets).toHaveLength(1);
+    expect(next.foodLights).toEqual([FOOD_LIGHT]);
+  });
+
+  it("manger agrandit la lumière du serpent d'une case, qui rétrécit ensuite", () => {
+    let state = darkness({ targets: [{ x: 4, y: 3 }], foodLights: [FOOD_LIGHT] });
+    state = step(state, {}, () => 0.5);
+    expect(state.players[0].light).toBe(1);
+    state = step({ ...state, targets: [{ x: 9, y: 7 }] }, {}, () => 0.5);
+    expect(state.players[0].light).toBe(1 - SNAKE_LIGHT_DECAY);
+  });
+
+  it("revient à sa taille initiale", () => {
+    const state = darkness();
+    const player = { ...state.players[0], light: SNAKE_LIGHT_DECAY / 2 };
+    const next = updateLights({ ...state, players: [player] }, { ...state, players: [player] });
+    expect(next.players[0].light).toBeUndefined();
+  });
+
+  it("plusieurs fruits à la suite font grossir la lumière d'une case à chaque fois", () => {
+    const state = darkness();
+    const before = { ...state, players: [{ ...state.players[0], light: 0.5 }] };
+    const after = { ...before, players: [{ ...before.players[0], score: 1 }] };
+    expect(updateLights(after, before).players[0].light).toBe(0.5 - SNAKE_LIGHT_DECAY + 1);
   });
 });

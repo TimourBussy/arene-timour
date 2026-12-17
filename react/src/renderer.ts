@@ -5,7 +5,12 @@ import {
   isSolidSegment,
   mirroredTrail,
 } from "./engine/rules.ts";
-import type { GameState, Point } from "./engine/types.ts";
+import {
+  FOOD_LIGHT,
+  SNAKE_LIGHT,
+  type GameState,
+  type Point,
+} from "./engine/types.ts";
 
 export const DEFAULT_FOOD_COLOR = "#ffd166";
 
@@ -22,6 +27,19 @@ const COLORS = {
   key: "#ffd166",
   hole: "#222b42",
   holeBorder: "#3a4560",
+};
+
+type Palette = {
+  readonly background: string;
+  readonly grid: string;
+  readonly wall: string;
+};
+
+/** Mode darkness : le sol, la grille et les murs, plongés dans le noir. */
+const DARK_COLORS: Palette = {
+  background: "#05070c",
+  grid: "#080b12",
+  wall: "#11141d",
 };
 
 export function grayscale(color: string): string {
@@ -91,154 +109,190 @@ export function createRenderer(
           }
         : { x: 0, y: 0 };
 
-    context.fillStyle = COLORS.background;
-    context.fillRect(0, 0, canvas.width, canvas.height);
+    const drawMap = (palette: Palette): void => {
+      context.fillStyle = palette.background;
+      context.fillRect(0, 0, canvas.width, canvas.height);
 
-    context.strokeStyle = COLORS.grid;
-    context.lineWidth = 1;
-    const gridWidth = tiled ? canvas.width : worldWidth;
-    const gridHeight = tiled ? canvas.height : worldHeight;
-    const gridStart = (offset: number) =>
-      tiled ? ((offset % cell) + cell) % cell : offset;
-    for (let x = gridStart(camera.x); x <= gridWidth; x += cell) {
-      context.beginPath();
-      context.moveTo(x + 0.5, 0);
-      context.lineTo(x + 0.5, gridHeight);
-      context.stroke();
-    }
-    for (let y = gridStart(camera.y); y <= gridHeight; y += cell) {
-      context.beginPath();
-      context.moveTo(0, y + 0.5);
-      context.lineTo(gridWidth, y + 0.5);
-      context.stroke();
-    }
+      context.strokeStyle = palette.grid;
+      context.lineWidth = 1;
+      const gridWidth = tiled ? canvas.width : worldWidth;
+      const gridHeight = tiled ? canvas.height : worldHeight;
+      const gridStart = (offset: number) =>
+        tiled ? ((offset % cell) + cell) % cell : offset;
+      for (let x = gridStart(camera.x); x <= gridWidth; x += cell) {
+        context.beginPath();
+        context.moveTo(x + 0.5, 0);
+        context.lineTo(x + 0.5, gridHeight);
+        context.stroke();
+      }
+      for (let y = gridStart(camera.y); y <= gridHeight; y += cell) {
+        context.beginPath();
+        context.moveTo(0, y + 0.5);
+        context.lineTo(gridWidth, y + 0.5);
+        context.stroke();
+      }
 
-    [...level.walls, ...state.bricks].forEach((w) => rect(w, COLORS.wall, 0));
+      [...level.walls, ...state.bricks].forEach((w) => rect(w, palette.wall, 0));
+    };
 
-    const inStatue = (p: Point) =>
-      state.statues.some((statue) =>
-        statue.cells.some((c) => c.x === p.x && c.y === p.y),
-      );
-    state.statues.forEach((statue) => {
-      statue.cells.forEach((c) => {
-        rect(c, COLORS.wall, 0);
-        if (statue.remaining !== 1) return;
-        context.strokeStyle = COLORS.crack;
-        context.lineWidth = Math.max(1.5, cell * 0.08);
-        screenPositions(c).forEach(({ x, y }) => {
+    const drawEntities = (): void => {
+
+      const inStatue = (p: Point) =>
+        state.statues.some((statue) =>
+          statue.cells.some((c) => c.x === p.x && c.y === p.y),
+        );
+      state.statues.forEach((statue) => {
+        statue.cells.forEach((c) => {
+          rect(c, COLORS.wall, 0);
+          if (statue.remaining !== 1) return;
+          context.strokeStyle = COLORS.crack;
+          context.lineWidth = Math.max(1.5, cell * 0.08);
+          screenPositions(c).forEach(({ x, y }) => {
+            context.beginPath();
+            context.moveTo(x + cell * 0.2, y + cell * 0.1);
+            context.lineTo(x + cell * 0.45, y + cell * 0.45);
+            context.lineTo(x + cell * 0.3, y + cell * 0.65);
+            context.lineTo(x + cell * 0.55, y + cell * 0.9);
+            context.moveTo(x + cell * 0.45, y + cell * 0.45);
+            context.lineTo(x + cell * 0.85, y + cell * 0.35);
+            context.stroke();
+          });
+        });
+      });
+
+      const ring = (p: Point, color: string, radius: number): void => {
+        context.strokeStyle = color;
+        context.lineWidth = Math.max(2, cell * 0.12);
+        screenPositions(p).forEach(({ x, y }) => {
           context.beginPath();
-          context.moveTo(x + cell * 0.2, y + cell * 0.1);
-          context.lineTo(x + cell * 0.45, y + cell * 0.45);
-          context.lineTo(x + cell * 0.3, y + cell * 0.65);
-          context.lineTo(x + cell * 0.55, y + cell * 0.9);
-          context.moveTo(x + cell * 0.45, y + cell * 0.45);
-          context.lineTo(x + cell * 0.85, y + cell * 0.35);
+          context.arc(x + cell / 2, y + cell / 2, cell * radius, 0, Math.PI * 2);
           context.stroke();
         });
+      };
+      state.locks.forEach((lock) => {
+        rect(lock, COLORS.wall, 0);
+        ring(lock, COLORS.lockRing, 0.28);
       });
-    });
+      state.keys.forEach((key) => ring(key, COLORS.key, 0.28));
 
-    const ring = (p: Point, color: string, radius: number): void => {
-      context.strokeStyle = color;
-      context.lineWidth = Math.max(2, cell * 0.12);
-      screenPositions(p).forEach(({ x, y }) => {
-        context.beginPath();
-        context.arc(x + cell / 2, y + cell / 2, cell * radius, 0, Math.PI * 2);
-        context.stroke();
+      state.holes.forEach((hole) => {
+        rect(hole, COLORS.hole, 0);
+        context.strokeStyle = COLORS.holeBorder;
+        context.lineWidth = Math.max(2, cell * 0.1);
+        const inset = cell * 0.22;
+        screenPositions(hole).forEach(({ x, y }) =>
+          context.strokeRect(x + inset, y + inset, cell - 2 * inset, cell - 2 * inset),
+        );
       });
-    };
-    state.locks.forEach((lock) => {
-      rect(lock, COLORS.wall, 0);
-      ring(lock, COLORS.lockRing, 0.28);
-    });
-    state.keys.forEach((key) => ring(key, COLORS.key, 0.28));
+      state.boxes.forEach((box) => rect(box, getFoodColor(), 1));
 
-    state.holes.forEach((hole) => {
-      rect(hole, COLORS.hole, 0);
-      context.strokeStyle = COLORS.holeBorder;
-      context.lineWidth = Math.max(2, cell * 0.1);
-      const inset = cell * 0.22;
-      screenPositions(hole).forEach(({ x, y }) =>
-        context.strokeRect(x + inset, y + inset, cell - 2 * inset, cell - 2 * inset),
-      );
-    });
-    state.boxes.forEach((box) => rect(box, getFoodColor(), 1));
+      state.flags.forEach((flag) => {
+        screenPositions(flag).forEach(({ x, y }) => {
+          const left = x - cell;
+          const top = y - cell;
+          if (flag.ticks !== undefined) {
+            context.globalAlpha = 0.18;
+            context.fillStyle = FLAG_COLOR;
+            context.fillRect(left, top, cell * 3, cell * 3);
+            context.globalAlpha = 1;
+          }
+          context.strokeStyle = FLAG_COLOR;
+          context.lineWidth = 2;
+          context.setLineDash([cell * 0.2, cell * 0.15]);
+          context.strokeRect(left + 1, top + 1, cell * 3 - 2, cell * 3 - 2);
+          context.setLineDash([]);
 
-    state.flags.forEach((flag) => {
-      screenPositions(flag).forEach(({ x, y }) => {
-        const left = x - cell;
-        const top = y - cell;
-        if (flag.ticks !== undefined) {
-          context.globalAlpha = 0.18;
+          const size = cell * 0.9;
+          const scale = size / 256;
+          context.save();
+          context.translate(x + (cell - size) / 2, y + (cell - size) / 2);
+          context.scale(scale, scale);
           context.fillStyle = FLAG_COLOR;
-          context.fillRect(left, top, cell * 3, cell * 3);
-          context.globalAlpha = 1;
-        }
-        context.strokeStyle = FLAG_COLOR;
-        context.lineWidth = 2;
-        context.setLineDash([cell * 0.2, cell * 0.15]);
-        context.strokeRect(left + 1, top + 1, cell * 3 - 2, cell * 3 - 2);
-        context.setLineDash([]);
-
-        const size = cell * 0.9;
-        const scale = size / 256;
-        context.save();
-        context.translate(x + (cell - size) / 2, y + (cell - size) / 2);
-        context.scale(scale, scale);
-        context.fillStyle = FLAG_COLOR;
-        // Tracé de l'icône PiFlagPennantFill (react-icons/pi), viewBox 0 0 256 256.
-        context.fill(new Path2D(
-          "M248,104a8,8,0,0,1-5.37,7.56L64,173.69V216a8,8,0,0,1-16,0V40a8,8,0,0,1,10.63-7.56l184,64A8,8,0,0,1,248,104Z",
-        ));
-        context.restore();
-      });
-    });
-
-    const poisonColor = grayscale(getFoodColor());
-    const food = (points: readonly Point[], color: string): void => {
-      context.fillStyle = color;
-      points.forEach((t) => {
-        screenPositions(t).forEach(({ x, y }) => {
-          context.beginPath();
-          context.arc(x + cell / 2, y + cell / 2, cell * 0.3, 0, Math.PI * 2);
-          context.fill();
+          // Tracé de l'icône PiFlagPennantFill (react-icons/pi), viewBox 0 0 256 256.
+          context.fill(new Path2D(
+            "M248,104a8,8,0,0,1-5.37,7.56L64,173.69V216a8,8,0,0,1-16,0V40a8,8,0,0,1,10.63-7.56l184,64A8,8,0,0,1,248,104Z",
+          ));
+          context.restore();
         });
+      });
+
+      const poisonColor = grayscale(getFoodColor());
+      const food = (points: readonly Point[], color: string): void => {
+        context.fillStyle = color;
+        points.forEach((t) => {
+          screenPositions(t).forEach(({ x, y }) => {
+            context.beginPath();
+            context.arc(x + cell / 2, y + cell / 2, cell * 0.3, 0, Math.PI * 2);
+            context.fill();
+          });
+        });
+      };
+      if (state.mode === "ghost") {
+        food(state.targets.slice(0, 1), getFoodColor());
+        context.globalAlpha = GHOST_ALPHA;
+        food(state.targets.slice(1), getFoodColor());
+        context.globalAlpha = 1;
+      } else {
+        food(state.targets, getFoodColor());
+      }
+      food(state.poisons, poisonColor);
+
+      state.players.forEach((player) => {
+        const alpha = player.alive ? 1 : 0.35;
+        const color = player.poisoned ? poisonColor : player.color;
+        const portalTrail = player.portalTrail;
+        if (portalTrail?.length) {
+          portalTrail.forEach((p, index) => {
+            context.globalAlpha = alpha;
+            rect(p, color, index === 0 ? 1 : 3);
+          });
+        }
+        context.globalAlpha = alpha;
+        player.trail.forEach((p, i) => {
+          if (!isSolidSegment(state.mode, player, i)) return;
+          if (inStatue(p)) return;
+          context.globalAlpha = isGhostSegment(player, i)
+            ? alpha * GHOST_ALPHA
+            : alpha;
+          rect(p, color, i === 0 ? 1 : 3);
+        });
+        context.globalAlpha = alpha;
+        mirroredTrail(state, player).forEach((p, i) =>
+          rect(p, color, i === 0 ? 1 : 3),
+        );
+        context.globalAlpha = 1;
       });
     };
-    if (state.mode === "ghost") {
-      food(state.targets.slice(0, 1), getFoodColor());
-      context.globalAlpha = GHOST_ALPHA;
-      food(state.targets.slice(1), getFoodColor());
-      context.globalAlpha = 1;
-    } else {
-      food(state.targets, getFoodColor());
-    }
-    food(state.poisons, poisonColor);
 
-    state.players.forEach((player) => {
-      const alpha = player.alive ? 1 : 0.35;
-      const color = player.poisoned ? poisonColor : player.color;
-      const portalTrail = player.portalTrail;
-      if (portalTrail?.length) {
-        portalTrail.forEach((p, index) => {
-          context.globalAlpha = alpha;
-          rect(p, color, index === 0 ? 1 : 3);
-        });
-      }
-      context.globalAlpha = alpha;
-      player.trail.forEach((p, i) => {
-        if (!isSolidSegment(state.mode, player, i)) return;
-        if (inStatue(p)) return;
-        context.globalAlpha = isGhostSegment(player, i)
-          ? alpha * GHOST_ALPHA
-          : alpha;
-        rect(p, color, i === 0 ? 1 : 3);
+    if (state.mode !== "darkness") {
+      drawMap(COLORS);
+      drawEntities();
+      return;
+    }
+
+    // Mode darkness : la map est dessinée dans le noir, puis la scène normale
+    // n'est visible que dans les cercles de lumière (serpents et nourritures).
+    drawMap(DARK_COLORS);
+    context.save();
+    context.beginPath();
+    const light = (p: Point, radius: number): void => {
+      if (radius <= 0) return;
+      screenPositions(p).forEach(({ x, y }) => {
+        const cx = x + cell / 2;
+        const cy = y + cell / 2;
+        context.moveTo(cx + radius * cell, cy);
+        context.arc(cx, cy, radius * cell, 0, Math.PI * 2);
       });
-      context.globalAlpha = alpha;
-      mirroredTrail(state, player).forEach((p, i) =>
-        rect(p, color, i === 0 ? 1 : 3),
-      );
-      context.globalAlpha = 1;
+    };
+    state.players.forEach((player) => {
+      if (player.trail[0]) light(player.trail[0], SNAKE_LIGHT + (player.light ?? 0));
     });
+    state.targets.forEach((target, i) =>
+      light(target, state.foodLights[i] ?? FOOD_LIGHT),
+    );
+    context.clip();
+    drawMap(COLORS);
+    drawEntities();
+    context.restore();
   };
 }

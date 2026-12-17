@@ -13,6 +13,7 @@ import type { IconType } from "react-icons";
 import {
   GiBatwingEmblem,
   GiBrickWall,
+  GiCandleFlame,
   GiCheeseWedge,
   GiWoodenCrate,
   GiPortal,
@@ -50,6 +51,7 @@ const modeCarouselItems: { icon: IconType; mode: GameMode }[] = [
   { icon: TbCircleDotted, mode: "ghost" },
   { icon: PiFlagPennantFill, mode: "flags" },
   { icon: GiStoneBust, mode: "statue" },
+  { icon: GiCandleFlame, mode: "darkness" },
 ];
 
 export function SettingsModal({
